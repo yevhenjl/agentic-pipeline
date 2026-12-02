@@ -31,7 +31,7 @@
 ### Этап 1: grilling
 
 - Вход: путь к файлу задачи. Файлы в `.ai/pilot/` не читай: это ключ для оценки пилота.
-- Для каждого входа задачи (API, события, конфиг, WS-сообщения) спроси, что считается невалидным и что тогда происходит. Каждая проверка, которую потом сделает код, должна быть решением отсюда.
+- Для каждого входа задачи (API, события, конфиг, WS-сообщения) спроси, что считается невалидным и что тогда происходит. Формат каждого поля записывай в decisions точно: regex, диапазон, допустимые значения, а не словами вроде «decimal string» или «ISO 8601». Каждая проверка, которую потом сделает код, должна быть решением отсюда.
 - Термины домена фиксируй в `GLOSSARY.md`, решения, которые трудно отменить, — в ADR (через `domain-modeling`).
 - Когда фронтир пуст и я подтвердил общее понимание, запиши `.ai/tasks/T-xxx.decisions.md`. Разделы: Decisions (решение и причина), Rejected options, Assumptions, Open questions, Non-functional requirements, Out of scope. Не коммить: это сделает следующий этап.
 
@@ -63,7 +63,7 @@
 
 ## Стек
 
-- `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff. Для `TestClient` в dev-зависимостях `httpx2>=2.0`, а не `httpx`.
+- `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
 - `frontend/`: React 18+, TypeScript strict, Vite, Vitest + Testing Library, ESLint. В `package.json` должны быть скрипты `test` и `lint`: их вызывает verify.
 - Сейчас обе части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
 

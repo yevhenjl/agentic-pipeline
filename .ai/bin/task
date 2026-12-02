@@ -138,8 +138,9 @@ verify() {
   echo "## Verify ($(date '+%H:%M:%S'))"
   if [ -f backend/pyproject.toml ]; then
     any=1; echo "backend:"
-    run_check "pytest" backend uv run pytest -q
+    run_check "pytest" backend uv run pytest -q -W error
     run_check "ruff" backend uv run ruff check .
+    run_check "ruff format" backend uv run ruff format --check .
   fi
   if [ -f frontend/package.json ]; then
     any=1; echo "frontend:"
