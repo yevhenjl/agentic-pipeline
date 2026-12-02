@@ -40,5 +40,5 @@ tiers:
 
 pilot:
   order: [T-001, T-002, T-003]
-  answer_key: .ai/pilot/answer-key.md   # агенту запрещено читать (.claude/settings.json)
+  answer_key: outside-repo             # хранится у человека; .ai/pilot/** в deny на случай возврата
   log: .ai/pilot-log.md

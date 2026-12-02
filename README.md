@@ -16,7 +16,7 @@
 - `CODING_STANDARDS.md` — ось Standards для `/code-review`.
 - `docs/agents/` — настройки skills Мэтта: трекер = `.ai/tasks/`, спеки = `specs/` spec-kit.
 - `.ai/tasks/` — задачи без референсных решений.
-- `.ai/pilot/answer-key.md` — исходный файл с решениями и ожидаемыми ответами; агенту читать запрещено в `.claude/settings.json`.
+- Ключ с ожидаемыми ответами для метрики grilling recall хранится вне репозитория, у человека. Агенту его не показывать.
 - `.ai/workflow.yaml` — будущий конфиг `/sdlc`; пока справочный.
 - `.ai/pilot-log.md` — метрики и retro.
 
