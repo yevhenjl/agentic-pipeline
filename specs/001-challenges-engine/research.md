@@ -68,3 +68,9 @@ No `NEEDS CLARIFICATION` items in Technical Context: the stack is fixed by `CLAU
 - **Decision**: `get_current_user()` reads the `X-User-Id` header (stub; missing → 401); `get_current_caller()` returns the constant `"trading-system"`. Both are single FastAPI dependencies replaced in tests via `dependency_overrides`.
 - **Rationale**: CODING_STANDARDS: isolate the stub in one dependency. A header is needed to test the 403 path end to end.
 - **Alternatives**: a constant user stub (403 path testable only via overrides).
+
+## R13. Amount precision bound (convergence F1, decided by the user: option a)
+
+- **Decision**: `pnl` and `volume` must match `^-?\d{1,12}(\.\d{1,8})?$` (`volume` additionally > 0); otherwise 422. Replaces the looser parsing of R3.
+- **Rationale**: the default decimal context keeps 28 significant digits; with ≤ 12 integer and ≤ 8 fractional digits a window sum stays exact up to 10^20 (10^8 maximum-size trades), so engine arithmetic never rounds (constitution I).
+- **Alternatives**: trap `decimal.Inexact` in the engine (needs rollback of `_seen` and a new 400 code); 18 integer digits (sums overflow 28 digits after a few trades).

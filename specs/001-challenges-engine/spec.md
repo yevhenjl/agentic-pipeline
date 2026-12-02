@@ -97,6 +97,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 - Unknown event type: ignored, logged, never fails [D4].
 - Same event ID, different content: no effect, warning logged [D14].
 - Progress request without an authenticated trader is refused as unauthenticated [plan R12].
+- Amount with more than 12 integer digits or more than 8 fractional digits is rejected as invalid input, so window sums stay exact (no silent rounding) [convergence F1].
 - Rejected events (invalid, future, rate-limited) are not remembered as seen [D17, D24].
 - Duplicate submissions still consume rate-limit allowance [D24].
 - Invalid rule configuration (unknown rule kind, missing window for a window rule, duplicate rule ID) prevents the service from starting [D12].
@@ -129,7 +130,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 **Event submission**
 
 - **FR-016**: The system MUST accept events over an HTTP submission endpoint (`POST /events`) and respond with the granted rewards and a `duplicate` flag; a duplicate receives a success response with no rewards and `duplicate: true` [D15].
-- **FR-017**: The system MUST validate every submitted event at the boundary: all fields required, profit and volume as decimal strings (JSON numbers rejected), event time with an explicit timezone, volume > 0; unknown extra fields are ignored. Invalid events MUST be rejected as invalid input [D16].
+- **FR-017**: The system MUST validate every submitted event at the boundary: all fields required, profit and volume as plain decimal strings matching `-?digits(.digits)?` with at most 12 integer digits and at most 8 fractional digits (JSON numbers, whitespace, underscores, exponents rejected), event time with an explicit timezone, volume > 0; unknown extra fields are ignored. Invalid events MUST be rejected as invalid input [D16].
 - **FR-018**: The system MUST reject events whose time is more than a configured tolerance (default 5 minutes) after the current time with error code `event_in_future`, and MUST NOT remember them as seen [D17].
 - **FR-019**: Event submissions MUST be rate-limited per authenticated caller with a token bucket whose capacity and refill rate are configurable; when exhausted, the system MUST reject with error code `rate_limited` and a retry-after hint, MUST NOT remember the event, and duplicates MUST consume allowance too [D23, D24].
 - **FR-020**: The caller identity for rate limiting MUST come from authentication, never from the event body [D23].
