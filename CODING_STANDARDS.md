@@ -22,7 +22,7 @@ The Standards axis of `/code-review` checks the diff against this file and `.spe
 
 ## TypeScript / React (frontend)
 
-- `strict` on; no `any`; no non-null `!` without a comment saying why it is safe.
+- `strict` on; no `any`; no non-null `!` unless the line above is `// oxlint-disable-next-line typescript/no-non-null-assertion -- <why it is safe>`.
 - List keys are stable domain IDs (`user_id`, price level), never array indexes.
 - Every effect that opens a socket, timer or subscription cleans it up on unmount.
 - High-frequency feeds are buffered in a ref and flushed to state on a timer or `requestAnimationFrame`; never `setState` per message.
