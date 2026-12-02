@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from challenges.domain.rate_limiter import Acquire, TokenBucketLimiter
+from challenges.domain.rate_limiter import RateDecision, TokenBucketLimiter
 
 
 def test_new_key_starts_with_a_full_bucket(fixed_now) -> None:
@@ -12,7 +12,7 @@ def test_empty_bucket_denies_with_retry_after(fixed_now) -> None:
     limiter = TokenBucketLimiter(capacity=2, refill_per_second=1)
     limiter.acquire("k", fixed_now)
     limiter.acquire("k", fixed_now)
-    assert limiter.acquire("k", fixed_now) == Acquire(allowed=False, retry_after_seconds=1)
+    assert limiter.acquire("k", fixed_now) == RateDecision(allowed=False, retry_after_seconds=1)
 
 
 def test_bucket_refills_over_time(fixed_now) -> None:

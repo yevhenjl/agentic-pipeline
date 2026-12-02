@@ -9,7 +9,7 @@ from datetime import datetime
 
 
 @dataclass(frozen=True, slots=True)
-class Acquire:
+class RateDecision:
     allowed: bool
     retry_after_seconds: int = 0
 
@@ -28,7 +28,7 @@ class TokenBucketLimiter:
         self._refill_per_second = refill_per_second
         self._buckets: dict[str, _Bucket] = {}
 
-    def acquire(self, key: str, now: datetime) -> Acquire:
+    def acquire(self, key: str, now: datetime) -> RateDecision:
         bucket = self._buckets.get(key)
         if bucket is None:
             bucket = self._buckets[key] = _Bucket(float(self._capacity), now)
@@ -37,6 +37,6 @@ class TokenBucketLimiter:
         bucket.updated_at = max(now, bucket.updated_at)
         if bucket.tokens >= 1:
             bucket.tokens -= 1
-            return Acquire(allowed=True)
+            return RateDecision(allowed=True)
         wait = math.ceil((1 - bucket.tokens) / self._refill_per_second)
-        return Acquire(allowed=False, retry_after_seconds=max(1, wait))
+        return RateDecision(allowed=False, retry_after_seconds=max(1, wait))

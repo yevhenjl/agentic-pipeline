@@ -69,7 +69,7 @@ Equality of two `TradeEvent`s is the dedup "same content" check (research R2).
 ## Rate limiter (`rate_limiter.py`)
 
 - **State per key**: `tokens: float`, `updated_at: datetime`. A new key starts full.
-- **`acquire(key, now) -> Acquire(allowed: bool, retry_after_seconds: int)`**: refill, then take 1 token or deny with `retry_after = max(1, ceil((1 - tokens) / refill_per_second))`.
+- **`acquire(key, now) -> RateDecision(allowed: bool, retry_after_seconds: int)`**: refill, then take 1 token or deny with `retry_after = max(1, ceil((1 - tokens) / refill_per_second))`.
 
 ## Settings (`config.py`)
 

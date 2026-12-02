@@ -51,7 +51,7 @@ Agreed seams (constitution II). Tests target only these:
 3. `ChallengeEngine(rules)` with:
    - `process(event: TradeEvent) -> ProcessResult` (`rewards: list[Reward]`, `outcome: Outcome`)
    - `progress(user_id: str, now: datetime) -> list[ChallengeProgress]`
-4. `TokenBucketLimiter(capacity, refill_per_second).acquire(key: str, now: datetime) -> Acquire` (`allowed: bool`, `retry_after_seconds: int`).
+4. `TokenBucketLimiter(capacity, refill_per_second).acquire(key: str, now: datetime) -> RateDecision` (`allowed: bool`, `retry_after_seconds: int`).
 5. HTTP: `create_app(engine, limiter, clock, settings)` exercised with `TestClient`; auth stubs replaced via `app.dependency_overrides`.
 
 ## Request flow (`POST /events`)
@@ -94,7 +94,7 @@ backend/
 │   │   ├── windows.py           # window_key
 │   │   ├── events.py            # TradeEvent (normalized, frozen)
 │   │   ├── engine.py            # ChallengeEngine, Reward, ProcessResult, Outcome, ChallengeProgress
-│   │   └── rate_limiter.py      # TokenBucketLimiter, Acquire
+│   │   └── rate_limiter.py      # TokenBucketLimiter, RateDecision
 │   └── api/
 │       ├── __init__.py
 │       ├── app.py               # create_app factory, routes, error handler
