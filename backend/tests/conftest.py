@@ -63,3 +63,21 @@ def engine() -> Any:
     from challenges.domain.rules import parse_rules
 
     return ChallengeEngine(parse_rules(RULES))
+
+
+@pytest.fixture
+def app_client(clock: FakeClock) -> Callable[..., Any]:
+    """Build a TestClient over a fresh app; returns (client, engine, clock)."""
+    from fastapi.testclient import TestClient
+
+    from challenges.api.app import create_app
+    from challenges.config import RULES, Settings
+    from challenges.domain.engine import ChallengeEngine
+    from challenges.domain.rules import parse_rules
+
+    def _build(**settings_overrides: Any) -> tuple[TestClient, ChallengeEngine, FakeClock]:
+        engine = ChallengeEngine(parse_rules(RULES))
+        app = create_app(engine=engine, clock=clock, settings=Settings(**settings_overrides))
+        return TestClient(app), engine, clock
+
+    return _build
