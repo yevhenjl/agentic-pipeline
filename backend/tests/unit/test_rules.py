@@ -42,9 +42,7 @@ def test_string_target_is_accepted_as_decimal() -> None:
         pytest.param(
             {"id": "x", "kind": "count", "window": "day", "target": "2.5"}, id="fractional-count"
         ),
-        pytest.param(
-            {"id": "x", "kind": "profit_streak", "target": "2.5"}, id="fractional-streak"
-        ),
+        pytest.param({"id": "x", "kind": "profit_streak", "target": "2.5"}, id="fractional-streak"),
         pytest.param({"id": "x", "kind": "count", "window": "month", "target": 1}, id="bad-window"),
         pytest.param({"id": "", "kind": "count", "window": "day", "target": 1}, id="empty-id"),
         pytest.param(
@@ -59,6 +57,24 @@ def test_string_target_is_accepted_as_decimal() -> None:
             {"id": "x", "kind": "count", "window": "day", "target": 1, "extra": 1},
             id="unknown-key",
         ),
+        *[
+            pytest.param(
+                {"id": "x", "kind": "sum_volume", "window": "day", "target": target},
+                id=f"volume-target-{target!r}",
+            )
+            for target in (" 10.0 ", "10.0 ", " 10", "1e3", "1_000", "+5", "-5", "5.", ".5", "")
+        ],
+        *[
+            pytest.param(
+                {"id": "x", "kind": kind, "target": target, **extra},
+                id=f"{kind}-target-{target!r}",
+            )
+            for kind, extra in (
+                ("count", {"window": "day"}),
+                ("profit_streak", {}),
+            )
+            for target in ("10.0", "10.00", " 10", "10 ", "1e3", "1_000", "+5", "-5")
+        ],
     ],
 )
 def test_invalid_rule_is_rejected_at_startup(raw: dict[str, Any]) -> None:
@@ -70,3 +86,21 @@ def test_duplicate_rule_id_is_rejected_at_startup() -> None:
     raw = {"id": "dup", "kind": "count", "window": "day", "target": 1}
     with pytest.raises(ValueError, match="dup"):
         parse_rules([raw, dict(raw)])
+
+
+@pytest.mark.parametrize(
+    ("kind", "extra", "target", "expected"),
+    [
+        ("count", {"window": "day"}, "10", Decimal("10")),
+        ("count", {"window": "day"}, 10, Decimal("10")),
+        ("profit_streak", {}, "3", Decimal("3")),
+        ("sum_volume", {"window": "week"}, "50000", Decimal("50000")),
+        ("sum_volume", {"window": "week"}, "0.5", Decimal("0.5")),
+        ("sum_volume", {"window": "week"}, "10.0", Decimal("10.0")),
+    ],
+)
+def test_strict_target_forms_are_accepted(
+    kind: str, extra: dict[str, Any], target: Any, expected: Decimal
+) -> None:
+    (rule,) = parse_rules([{"id": "x", "kind": kind, "target": target, **extra}])
+    assert rule.target == expected
