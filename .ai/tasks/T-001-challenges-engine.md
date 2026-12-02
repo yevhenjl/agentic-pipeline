@@ -1,8 +1,8 @@
 # T-001: Движок челленджей и ачивок (backend)
 
 Tier: T2
-Status: todo
-Spec:
+Status: spec-approved
+Spec: specs/001-challenges-engine/spec.md
 Branch: T-001-challenges-engine
 Pilot order: 1 (основной путь T2)
 
