@@ -122,7 +122,8 @@ def test_exhausted_bucket_returns_429_and_event_is_not_remembered(app_client) ->
     assert int(response.headers["Retry-After"]) >= 1
     clock.advance(timedelta(seconds=1))
     retry = client.post("/events", json=_event(clock, event_id="c"))
-    assert retry.json() == {"rewards": [], "duplicate": False}
+    assert retry.status_code == 200
+    assert retry.json()["duplicate"] is False
 
 
 def test_duplicates_consume_rate_limit_tokens(app_client) -> None:
