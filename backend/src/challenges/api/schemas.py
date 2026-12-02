@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -67,14 +67,27 @@ def _decimal_from_json_string(value: Any) -> Decimal:
     return Decimal(value)
 
 
+# ISO 8601 extended form with an explicit offset (D28). [0-9] rather than \d (non-ASCII digits).
+_ISO_TS = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})"
+)
+
+
 def _iso_datetime_string(value: Any) -> datetime:
-    # Pydantic would also accept unix timestamps; the contract requires ISO 8601 (D16).
+    # Pydantic would also accept unix timestamps; the contract requires ISO 8601 (D16, D28).
     if not isinstance(value, str):
         raise ValueError("must be an ISO 8601 string")
+    if not _ISO_TS.fullmatch(value):
+        raise ValueError(
+            "must be ISO 8601 extended form YYYY-MM-DDTHH:MM:SS[.ffffff] with Z or +-HH:MM"
+        )
     try:
-        return datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ValueError("must be an ISO 8601 datetime") from exc
+        parsed = datetime.fromisoformat(value)
+        # Converting to UTC can overflow near year 1 / 9999; reject as invalid input, not a 500.
+        parsed.astimezone(UTC)
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("must be a valid ISO 8601 datetime representable in UTC") from exc
+    return parsed
 
 
 def _positive(value: Decimal) -> Decimal:
