@@ -218,9 +218,9 @@ description: "Task list for the challenges and achievements engine"
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T030 Map every FR-001–FR-028 and every rejection path (SC-004) to at least one test name and add any missing test in the matching file under `backend/tests/`. Rename tests that do not state the behaviour (CODING_STANDARDS "Tests").
-- [ ] T031 [P] Grep `backend/src` for `float(` and for float literals used with amounts; the only allowed floats are token counts and refill rates in `backend/src/challenges/domain/rate_limiter.py` and `backend/src/challenges/config.py` (constitution I). Confirm `backend/src/challenges/domain/` does not import `fastapi` or `logging`.
-- [ ] T032 Run quickstart.md: `uv run pytest -q`, `uv run ruff check .`, then start uvicorn and repeat the curl scenarios. Paste the output into the chat (CLAUDE.md stage 7).
+- [X] T030 Map every FR-001–FR-028 and every rejection path (SC-004) to at least one test name and add any missing test in the matching file under `backend/tests/`. Rename tests that do not state the behaviour (CODING_STANDARDS "Tests").
+- [X] T031 [P] Grep `backend/src` for `float(` and for float literals used with amounts; the only allowed floats are token counts and refill rates in `backend/src/challenges/domain/rate_limiter.py` and `backend/src/challenges/config.py` (constitution I). Confirm `backend/src/challenges/domain/` does not import `fastapi` or `logging`.
+- [X] T032 Run quickstart.md: `uv run pytest -q`, `uv run ruff check .`, then start uvicorn and repeat the curl scenarios. Paste the output into the chat (CLAUDE.md stage 7).
 
 ---
 
