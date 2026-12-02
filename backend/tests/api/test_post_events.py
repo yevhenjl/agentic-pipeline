@@ -226,3 +226,51 @@ def test_amount_at_precision_bounds_is_accepted_and_summed_exactly(app_client) -
     assert negative.status_code == 200
     progress = client.get("/users/u1/challenges", headers={"X-User-Id": "u1"}).json()
     assert progress[1]["progress"] == "3000000001199.99999997"
+
+
+@pytest.mark.parametrize(
+    "ts",
+    [
+        pytest.param("0001-01-01T00:00:00+05:00", id="overflow-below-min"),
+        pytest.param("9999-12-31T23:59:59-05:00", id="overflow-above-max"),
+    ],
+)
+def test_ts_overflowing_on_utc_conversion_is_rejected_with_422(app_client, ts: str) -> None:
+    client, _, clock = app_client()
+    assert client.post("/events", json=_event(clock, ts=ts)).status_code == 422
+    assert client.post("/events", json=_event(clock)).json()["duplicate"] is False
+
+
+@pytest.mark.parametrize(
+    "ts",
+    [
+        pytest.param("20261202T100000Z", id="compact-basic-form"),
+        pytest.param("20261202T100000+0200", id="compact-with-offset"),
+        pytest.param("2026-12-02T10:00:00", id="missing-offset"),
+        pytest.param("2026-12-02T10:00Z", id="no-seconds"),
+        pytest.param("2026-12-02T10:00:00.1234567Z", id="seven-fractional-digits"),
+        pytest.param("2026-12-02T10:00:00+0200", id="offset-without-colon"),
+        pytest.param("2026-12-02 10:00:00Z", id="space-separator"),
+        pytest.param(" 2026-12-02T10:00:00Z", id="leading-space"),
+    ],
+)
+def test_ts_outside_extended_iso_form_is_rejected_with_422(app_client, ts: str) -> None:
+    client, _, clock = app_client()
+    assert client.post("/events", json=_event(clock, ts=ts)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "ts",
+    [
+        pytest.param("2026-12-02T10:00:00Z", id="z"),
+        pytest.param("2026-12-02T12:00:00+02:00", id="positive-offset"),
+        pytest.param("2026-12-02T05:00:00-05:00", id="negative-offset"),
+        pytest.param("2026-12-02T10:00:00.123456Z", id="microseconds"),
+        pytest.param("2026-12-02T10:00:00.5+02:00", id="one-fractional-digit"),
+        pytest.param("0001-01-01T00:00:00Z", id="year-one"),
+        pytest.param("1970-01-01T00:00:00Z", id="epoch"),
+    ],
+)
+def test_extended_iso_ts_is_accepted(app_client, ts: str) -> None:
+    client, _, clock = app_client()
+    assert client.post("/events", json=_event(clock, ts=ts)).status_code == 200
