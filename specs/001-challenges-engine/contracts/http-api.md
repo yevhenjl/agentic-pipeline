@@ -17,7 +17,7 @@ Request:
   "pnl": "15.20", "volume": "1200", "ts": "2026-12-02T10:00:00Z" }
 ```
 
-- All fields required. `pnl` and `volume` are JSON strings matching `-?[0-9]{1,12}(\.[0-9]{1,8})?` (research R13); `volume > 0`; `ts` is an ISO 8601 string with an offset (unix timestamps rejected). Extra fields are ignored.
+- All fields required. `pnl` and `volume` are JSON strings matching `-?[0-9]{1,12}(\.[0-9]{1,8})?` (research R13); `volume > 0`; `ts` is an ISO 8601 extended-form string `YYYY-MM-DDTHH:MM:SS[.f{1,6}]` with an offset `Z` or `±HH:MM` (unix timestamps and basic/compact form rejected; a `ts` that overflows on conversion to UTC → 422). `event_id`, `user_id`, `type` are non-empty strings. Extra fields are ignored.
 
 Responses:
 
