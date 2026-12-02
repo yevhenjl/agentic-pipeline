@@ -168,14 +168,14 @@ description: "Task list for the challenges and achievements engine"
 
 ### Tests for User Story 4 ⚠️ write first, see them fail
 
-- [ ] T025 [P] [US4] Write failing tests in `backend/tests/unit/test_rate_limiter.py` for `TokenBucketLimiter.acquire(key, now)` (research R8):
+- [X] T025 [P] [US4] Write failing tests in `backend/tests/unit/test_rate_limiter.py` for `TokenBucketLimiter.acquire(key, now)` (research R8):
   - a new key starts full;
   - `capacity` acquires pass and the next is denied with `retry_after_seconds >= 1`;
   - after `advance(1 / refill)` one more passes;
   - refill is capped at capacity;
   - keys are independent;
   - `retry_after_seconds` is rounded up.
-- [ ] T026 [P] [US4] Write failing tests in `backend/tests/api/test_post_events.py` against contracts/http-api.md "POST /events". Responses:
+- [X] T026 [P] [US4] Write failing tests in `backend/tests/api/test_post_events.py` against contracts/http-api.md "POST /events". Responses:
   - a valid event → 200 `{"rewards": [], "duplicate": false}`;
   - the 10th event → reward JSON per contract;
   - a repeat → `duplicate: true`.
@@ -198,12 +198,12 @@ description: "Task list for the challenges and achievements engine"
 
 ### Implementation for User Story 4
 
-- [ ] T027 [P] [US4] Implement `TokenBucketLimiter(capacity, refill_per_second)` and `Acquire` in `backend/src/challenges/domain/rate_limiter.py` per data-model.md "Rate limiter". `now` is passed in. Make T025 pass.
-- [ ] T028 [US4] Add `EventIn` and `EventsResponse` / `RewardOut` to `backend/src/challenges/api/schemas.py`:
+- [X] T027 [P] [US4] Implement `TokenBucketLimiter(capacity, refill_per_second)` and `Acquire` in `backend/src/challenges/domain/rate_limiter.py` per data-model.md "Rate limiter". `now` is passed in. Make T025 pass.
+- [X] T028 [US4] Add `EventIn` and `EventsResponse` / `RewardOut` to `backend/src/challenges/api/schemas.py`:
   - `EventIn` validates per data-model.md `TradeEvent.event_id`, `TradeEvent.user_id`, `TradeEvent.type`, `TradeEvent.pnl`, `TradeEvent.volume`, `TradeEvent.ts`;
   - narrowing at the boundary (research R3, R4): `pnl` and `volume` must be JSON `str` (`BeforeValidator`) and finite, `ts` is `AwareDatetime`, extra fields are ignored;
   - `EventIn.to_domain() -> TradeEvent`.
-- [ ] T029 [US4] Extend `create_app` in `backend/src/challenges/api/app.py` to `create_app(engine, limiter, clock, settings)` and add the `async def` route `POST /events`, following plan.md → "Request flow" steps 2–6:
+- [X] T029 [US4] Extend `create_app` in `backend/src/challenges/api/app.py` to `create_app(engine, limiter, clock, settings)` and add the `async def` route `POST /events`, following plan.md → "Request flow" steps 2–6:
   - limiter via `get_current_caller` → 429 `ApiError` with `Retry-After`;
   - future check against `settings.future_tolerance` → 400;
   - `engine.process`;

@@ -73,11 +73,16 @@ def app_client(clock: FakeClock) -> Callable[..., Any]:
     from challenges.api.app import create_app
     from challenges.config import RULES, Settings
     from challenges.domain.engine import ChallengeEngine
+    from challenges.domain.rate_limiter import TokenBucketLimiter
     from challenges.domain.rules import parse_rules
 
     def _build(**settings_overrides: Any) -> tuple[TestClient, ChallengeEngine, FakeClock]:
+        settings = Settings(**settings_overrides)
         engine = ChallengeEngine(parse_rules(RULES))
-        app = create_app(engine=engine, clock=clock, settings=Settings(**settings_overrides))
+        limiter = TokenBucketLimiter(
+            settings.rate_limit_capacity, settings.rate_limit_refill_per_second
+        )
+        app = create_app(engine=engine, limiter=limiter, clock=clock, settings=settings)
         return TestClient(app), engine, clock
 
     return _build
