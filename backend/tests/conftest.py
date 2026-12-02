@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import itertools
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+FIXED_NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+
+
+class FakeClock:
+    """Controllable clock: call it to get the current time, advance it explicitly."""
+
+    def __init__(self, now: datetime = FIXED_NOW) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, delta: timedelta) -> None:
+        self.now += delta
+
+
+@pytest.fixture
+def fixed_now() -> datetime:
+    return FIXED_NOW
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+_event_ids = itertools.count(1)
+
+
+@pytest.fixture
+def make_event() -> Callable[..., Any]:
+    from challenges.domain.events import TradeEvent
+
+    def _make(**overrides: Any) -> TradeEvent:
+        fields: dict[str, Any] = {
+            "event_id": f"e-{next(_event_ids)}",
+            "user_id": "u1",
+            "type": "trade_closed",
+            "pnl": Decimal("1"),
+            "volume": Decimal("100"),
+            "ts": FIXED_NOW,
+        }
+        fields.update(overrides)
+        return TradeEvent(**fields)
+
+    return _make

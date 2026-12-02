@@ -25,9 +25,9 @@ description: "Task list for the challenges and achievements engine"
 
 **Purpose**: Project initialization
 
-- [ ] T001 Create `backend/pyproject.toml` as a uv project (Python 3.12, `src/` layout, package `challenges`): runtime deps `fastapi`, `pydantic>=2`, `uvicorn`; dev deps `pytest`, `httpx`, `ruff`; `[tool.pytest.ini_options]` with `testpaths = ["tests"]`; `[tool.ruff]` with `target-version = "py312"` and lint rules `E,F,I,B,UP`. Run `uv sync`.
-- [ ] T002 Create empty package files `backend/src/challenges/__init__.py`, `backend/src/challenges/domain/__init__.py`, `backend/src/challenges/api/__init__.py` and test folders `backend/tests/unit/`, `backend/tests/api/`.
-- [ ] T003 Create `backend/tests/conftest.py` with fixtures: `fixed_now` (aware UTC `datetime(2026, 12, 2, 12, 0, tzinfo=UTC)`), a mutable `FakeClock` (callable returning its current time, with `advance(timedelta)`), and a `make_event(**overrides) -> TradeEvent` factory with sensible defaults (`type="trade_closed"`, `pnl=Decimal("1")`, `volume=Decimal("100")`, unique `event_id`).
+- [X] T001 Create `backend/pyproject.toml` as a uv project (Python 3.12, `src/` layout, package `challenges`): runtime deps `fastapi`, `pydantic>=2`, `uvicorn`; dev deps `pytest`, `httpx`, `ruff`; `[tool.pytest.ini_options]` with `testpaths = ["tests"]`; `[tool.ruff]` with `target-version = "py312"` and lint rules `E,F,I,B,UP`. Run `uv sync`.
+- [X] T002 Create empty package files `backend/src/challenges/__init__.py`, `backend/src/challenges/domain/__init__.py`, `backend/src/challenges/api/__init__.py` and test folders `backend/tests/unit/`, `backend/tests/api/`.
+- [X] T003 Create `backend/tests/conftest.py` with fixtures: `fixed_now` (aware UTC `datetime(2026, 12, 2, 12, 0, tzinfo=UTC)`), a mutable `FakeClock` (callable returning its current time, with `advance(timedelta)`), and a `make_event(**overrides) -> TradeEvent` factory with sensible defaults (`type="trade_closed"`, `pnl=Decimal("1")`, `volume=Decimal("100")`, unique `event_id`).
 
 **Checkpoint**: `uv run pytest -q` collects 0 tests without errors; `uv run ruff check .` is clean.
 
