@@ -91,8 +91,7 @@ class ChallengeEngine:
             streak = self._streaks.get((user_id, rule.id), _StreakProgress())
             shown = min(Decimal(streak.current), rule.target)
             return ChallengeProgress(rule.id, shown, rule.target, streak.rewarded)
-        assert rule.window is not None  # guaranteed by parse_rules for windowed kinds
-        key = window_key(now, rule.window)
+        key = _window_key_for(rule, now)
         window = self._windows.get((user_id, rule.id, key), _WindowProgress())
         return ChallengeProgress(rule.id, window.value, rule.target, window.rewarded)
 
@@ -102,8 +101,7 @@ class ChallengeEngine:
         return self._apply_window(rule, event)
 
     def _apply_window(self, rule: Rule, event: TradeEvent) -> Reward | None:
-        assert rule.window is not None  # guaranteed by parse_rules for windowed kinds
-        key = window_key(event.ts, rule.window)
+        key = _window_key_for(rule, event.ts)
         state = self._windows.setdefault((event.user_id, rule.id, key), _WindowProgress())
         state.value += Decimal(1) if rule.kind is RuleKind.COUNT else event.volume
         if state.rewarded or state.value < rule.target:
@@ -118,3 +116,11 @@ class ChallengeEngine:
             return None
         state.rewarded = True
         return Reward(rule.id, event.user_id, None, event.event_id)
+
+
+def _window_key_for(rule: Rule, ts: datetime) -> str:
+    # parse_rules guarantees a window for windowed kinds; check explicitly, not with
+    # `assert`, so the guard survives `python -O` (review S1).
+    if rule.window is None:
+        raise ValueError(f"rule {rule.id} of kind {rule.kind} has no window")
+    return window_key(ts, rule.window)
