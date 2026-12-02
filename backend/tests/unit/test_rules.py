@@ -50,6 +50,15 @@ def test_string_target_is_accepted_as_decimal() -> None:
         pytest.param(
             {"id": "x", "kind": "sum_volume", "window": "day", "target": "NaN"}, id="nan-target"
         ),
+        pytest.param(
+            {"id": "x", "kind": "sum_volume", "window": "day", "target": "Infinity"},
+            id="infinite-target",
+        ),
+        pytest.param({"id": "x", "kind": "count", "window": "day", "target": True}, id="bool"),
+        pytest.param(
+            {"id": "x", "kind": "count", "window": "day", "target": 1, "extra": 1},
+            id="unknown-key",
+        ),
     ],
 )
 def test_invalid_rule_is_rejected_at_startup(raw: dict[str, Any]) -> None:
