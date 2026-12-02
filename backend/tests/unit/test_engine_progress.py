@@ -1,7 +1,10 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from challenges.domain.engine import ChallengeProgress
+import pytest
+
+from challenges.domain.engine import ChallengeEngine, ChallengeProgress
+from challenges.domain.rules import Rule, RuleKind
 
 RULE_IDS = ["daily_10_trades", "weekly_volume_50k", "streak_3_profit"]
 
@@ -48,3 +51,12 @@ def test_streak_progress_is_capped_and_stays_completed(engine, make_event, fixed
     engine.process(make_event(pnl=Decimal("-1")))
     streak = _by_rule(engine.progress("u1", fixed_now))["streak_3_profit"]
     assert (streak.progress, streak.completed) == (Decimal("0"), True)
+
+
+def test_windowed_rule_without_window_fails_loudly(make_event, fixed_now) -> None:
+    # parse_rules forbids this shape; the engine must still not rely on `assert` (review S1).
+    broken = ChallengeEngine([Rule("r", RuleKind.COUNT, None, Decimal("1"))])
+    with pytest.raises(ValueError, match="has no window"):
+        broken.process(make_event())
+    with pytest.raises(ValueError, match="has no window"):
+        broken.progress("u1", fixed_now)
