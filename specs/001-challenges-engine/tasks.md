@@ -285,3 +285,11 @@ Task: "EventIn schema in backend/src/challenges/api/schemas.py"
 6. Phase 7: coverage audit and verify.
 
 Commit after each task or logical group: `test(T-001): ...` for red tests, `feat(T-001): ...` for the implementation that turns them green.
+
+---
+
+## Phase 8: Convergence
+
+- [ ] T033 CRITICAL: Guarantee exact decimal arithmetic for amounts: `ChallengeEngine._apply_window` in `backend/src/challenges/domain/engine.py` currently rounds silently past 28 significant digits (`50000 + 1E-28` → `50000.000…0`). Write a failing test first, then either bound amount precision at the boundary in `backend/src/challenges/api/schemas.py` or trap `decimal.Inexact` in the engine with no partial state (no `_seen` entry, no progress change). Decision needed from the user on which approach and on any new error code. Per Constitution I, FR-013 (contradicts)
+- [ ] T034 Reject non-ISO timestamps in `EventIn.ts` in `backend/src/challenges/api/schemas.py`: accept only a JSON string in ISO 8601 with an explicit offset; unix timestamps as a number or numeric string → 422. Add the cases to `backend/tests/api/test_post_events.py` first. Per FR-017, D16, contracts/http-api.md POST /events (partial)
+- [ ] T035 Narrow the decimal string format for `EventIn.pnl` and `EventIn.volume` in `backend/src/challenges/api/schemas.py` to plain `-?digits(.digits)?` (no whitespace, underscores or exponent). Add 422 cases to `backend/tests/api/test_post_events.py` first. Per FR-017, research R3 (partial)
