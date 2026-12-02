@@ -104,7 +104,7 @@ description: "Task list for the challenges and achievements engine"
 
 ### Tests for User Story 2 ⚠️ write first, see them fail
 
-- [ ] T015 [US2] Write failing tests in `backend/tests/unit/test_engine_idempotency.py`:
+- [X] T015 [US2] Write failing tests in `backend/tests/unit/test_engine_idempotency.py`:
   - the same event twice → second `Outcome.DUPLICATE`, no rewards, and the 10th trade delivered twice does not count twice (FR-014);
   - the same `event_id` with a different `pnl` → `DUPLICATE_MISMATCH`, no state change (FR-015);
   - `pnl` `"15.20"` vs `"15.2"` and `ts` with `+00:00` vs `+02:00` at the same instant → `DUPLICATE`, not a mismatch (research R2);
@@ -113,7 +113,7 @@ description: "Task list for the challenges and achievements engine"
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Add the `_seen: dict[str, TradeEvent]` store and steps 1–2 of data-model.md "State transitions" to `ChallengeEngine.process` in `backend/src/challenges/domain/engine.py`. An ignored-type event is stored before the type check. Make T015 pass, and keep T010–T012 green.
+- [X] T016 [US2] Add the `_seen: dict[str, TradeEvent]` store and steps 1–2 of data-model.md "State transitions" to `ChallengeEngine.process` in `backend/src/challenges/domain/engine.py`. An ignored-type event is stored before the type check. Make T015 pass, and keep T010–T012 green.
 
 **Checkpoint**: US1 + US2 green; the domain core is complete.
 

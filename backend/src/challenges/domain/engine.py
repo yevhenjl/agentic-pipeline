@@ -64,8 +64,16 @@ class ChallengeEngine:
         self._rules = tuple(rules)
         self._windows: dict[tuple[str, str, str], _WindowProgress] = {}
         self._streaks: dict[tuple[str, str], _StreakProgress] = {}
+        # Global (not per-user) dedup: event_id -> normalized event (D13, research R2).
+        self._seen: dict[str, TradeEvent] = {}
 
     def process(self, event: TradeEvent) -> ProcessResult:
+        known = self._seen.get(event.event_id)
+        if known is not None:
+            # Equality compares Decimals by value and datetimes by instant (D14).
+            outcome = Outcome.DUPLICATE if known == event else Outcome.DUPLICATE_MISMATCH
+            return ProcessResult(outcome)
+        self._seen[event.event_id] = event
         if event.type != TRADE_CLOSED:
             return ProcessResult(Outcome.IGNORED_TYPE)
         rewards = [
