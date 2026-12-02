@@ -109,7 +109,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 **Rules and progress**
 
 - **FR-001**: Rules MUST be defined in configuration, not hard-coded. Supported kinds: `count` (number of closed trades in a window), `sum_volume` (total traded volume in a window), `profit_streak` (consecutive profitable trades, no window) [task].
-- **FR-002**: The system MUST refuse to start if the rule configuration is invalid: unknown kind, missing window for `count` / `sum_volume`, duplicate rule ID [D12]. Rules are not reloaded at runtime.
+- **FR-002**: The system MUST refuse to start if the rule configuration is invalid: unknown kind, missing window for `count` / `sum_volume`, duplicate rule ID [D12]; also a window on `profit_streak`, a target that is not positive, a non-integer target for `count` / `profit_streak`, and unknown configuration keys [review P2]. Rules are not reloaded at runtime.
 - **FR-003**: Windows MUST be UTC calendar days and ISO weeks starting Monday 00:00 UTC [D1].
 - **FR-004**: An event MUST be attributed to the window containing its own event time, not the time it is received; progress is tracked per trader, rule and window [D2].
 - **FR-005**: Events MUST be accepted regardless of how far in the past their time lies [D3].
