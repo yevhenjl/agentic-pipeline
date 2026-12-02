@@ -49,7 +49,12 @@ def test_invalid_value_fails_fast_naming_the_variable(name: str, value: str) -> 
 
 
 def test_default_app_reads_settings_from_environment() -> None:
-    client = TestClient(build_default_app({"CHALLENGES_RATE_LIMIT_CAPACITY": "1"}))
+    # The default app uses the real clock, so refill must be slow enough not to matter.
+    env = {
+        "CHALLENGES_RATE_LIMIT_CAPACITY": "1",
+        "CHALLENGES_RATE_LIMIT_REFILL_PER_SECOND": "0.001",
+    }
+    client = TestClient(build_default_app(env))
     ts = datetime.now(UTC).isoformat()
     body = {"user_id": "u1", "type": "trade_closed", "pnl": "1", "volume": "1", "ts": ts}
     first = client.post("/events", json={**body, "event_id": "e-1"})
