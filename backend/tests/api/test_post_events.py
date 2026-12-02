@@ -179,3 +179,49 @@ def test_rate_limit_is_keyed_by_caller_not_by_user_id_in_body(app_client) -> Non
     # A third user id in the body does not get a fresh bucket.
     response = client.post("/events", json=_event(clock, event_id="c", user_id="u3"))
     assert response.status_code == 429
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"ts": 1764669600}, id="ts-unix-number"),
+        pytest.param({"ts": "1764669600"}, id="ts-unix-string"),
+        pytest.param({"ts": "2026-12-02"}, id="ts-date-only"),
+    ],
+)
+def test_non_iso_timestamp_is_rejected_with_422(app_client, overrides: dict[str, Any]) -> None:
+    client, _, clock = app_client()
+    assert client.post("/events", json=_event(clock, **overrides)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"pnl": " 15.20 "}, id="whitespace"),
+        pytest.param({"volume": "1_000"}, id="underscore"),
+        pytest.param({"volume": "1e3"}, id="exponent"),
+        pytest.param({"pnl": "+1"}, id="plus-sign"),
+        pytest.param({"pnl": ".5"}, id="no-integer-part"),
+        pytest.param({"pnl": "5."}, id="trailing-dot"),
+        pytest.param({"volume": "1234567890123"}, id="13-integer-digits"),
+        pytest.param({"volume": "1.123456789"}, id="9-fractional-digits"),
+        pytest.param({"volume": "0.0000000000000000000000000001"}, id="sub-precision"),
+    ],
+)
+def test_amount_outside_plain_bounded_format_is_rejected_with_422(
+    app_client, overrides: dict[str, Any]
+) -> None:
+    client, _, clock = app_client()
+    assert client.post("/events", json=_event(clock, **overrides)).status_code == 422
+
+
+def test_amount_at_precision_bounds_is_accepted_and_summed_exactly(app_client) -> None:
+    client, _, clock = app_client()
+    big = "999999999999.99999999"
+    for i in range(3):
+        response = client.post("/events", json=_event(clock, event_id=f"b-{i}", volume=big))
+        assert response.status_code == 200
+    negative = client.post("/events", json=_event(clock, event_id="n", pnl="-999999999999.99999999"))
+    assert negative.status_code == 200
+    progress = client.get("/users/u1/challenges", headers={"X-User-Id": "u1"}).json()
+    assert progress[1]["progress"] == "3000000001199.99999997"
