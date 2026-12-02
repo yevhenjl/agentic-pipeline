@@ -163,3 +163,19 @@ def test_unknown_event_type_is_ignored_and_logged(app_client, caplog) -> None:
         response = client.post("/events", json=_event(clock, type="deposit"))
     assert response.json() == {"rewards": [], "duplicate": False}
     assert any("deposit" in r.getMessage() for r in caplog.records)
+
+
+def test_very_old_event_is_accepted(app_client) -> None:
+    client, _, clock = app_client()
+    ts = (clock() - timedelta(days=365)).isoformat()
+    response = client.post("/events", json=_event(clock, ts=ts))
+    assert response.json() == {"rewards": [], "duplicate": False}
+
+
+def test_rate_limit_is_keyed_by_caller_not_by_user_id_in_body(app_client) -> None:
+    client, _, clock = app_client(rate_limit_capacity=2, rate_limit_refill_per_second=1)
+    client.post("/events", json=_event(clock, event_id="a", user_id="u1"))
+    client.post("/events", json=_event(clock, event_id="b", user_id="u2"))
+    # A third user id in the body does not get a fresh bucket.
+    response = client.post("/events", json=_event(clock, event_id="c", user_id="u3"))
+    assert response.status_code == 429
