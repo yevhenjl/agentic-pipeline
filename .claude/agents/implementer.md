@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements an approved task of the AI SDLC pipeline (spec-kit tasks.md, one to-tickets ticket, or task + decisions for T1) with TDD and small commits. Launched only by /task-implement.
+description: Implements an approved task of the AI SDLC pipeline (spec-kit tasks.md, one to-tickets ticket, or task + decisions for T1) with TDD and small commits. Launched only by /task-implement, or by /task-review for review fixes the user chose.
 model: sonnet
 permissionMode: acceptEdits
 tools: Read, Write, Edit, Glob, Grep, Bash, TodoWrite
