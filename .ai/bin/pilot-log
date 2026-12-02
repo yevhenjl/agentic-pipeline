@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""pilot-log: fill a task's row in the summary table of .ai/pilot-log.md.
+
+Derived from git (fills only empty cells, otherwise reports the difference):
+  start/end time, force-status count, spec amendments after approve.
+Derived from Claude Code transcripts in ~/.claude/projects (worktree sessions):
+  your turns (best effort: slash commands count, tool results, skill
+  expansions, local commands like /usage and /clear do not).
+Everything else comes from flags; a flag always overwrites the cell.
+
+Usage (from the main folder or the task worktree):
+  .ai/bin/pilot-log T-001 --end 23:55 --recall 5/6 --findings "S 7 (1) / Sp 8 (5)"
+  .ai/bin/pilot-log T-002 --dry-run
+
+Python 3.9+, stdlib only. Does not commit.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+COLS = {
+    "time": "Начало → конец",
+    "turns": "Ходов (моих)",
+    "usage": "Лимит до → после",
+    "interventions": "Вмешательств",
+    "force": "force-status",
+    "amend": "Поправок спеки",
+    "false_done": "Ложных «готово»",
+    "findings": "Находок ревью S / Sp (верных)",
+    "recall": "Grilling recall",
+}
+ARROW = " → "
+LOCAL_COMMANDS = {"/usage", "/context", "/clear", "/cost", "/status", "/model", "/help", "/exit", "/config"}
+
+
+def git(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def die(msg):
+    print("⛔ pilot-log: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+# ---------- git ----------
+
+def task_commits(tid):
+    """[(sha, HH:MM, subject)] oldest first, only commits whose subject names the task."""
+    out = git("log", "--reverse", "--no-merges", "--format=%H%x09%ad%x09%s", "--date=format:%H:%M")
+    tag = "(" + tid + ")"
+    rows = []
+    for line in out.splitlines():
+        sha, hhmm, subj = line.split("\t", 2)
+        if tag in subj:
+            rows.append((sha, hhmm, subj))
+    return rows
+
+
+def header_field(task_file, name):
+    with open(task_file, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith(name + ":"):
+                return line.split(":", 1)[1].strip()
+    return ""
+
+
+def from_git(tid, root):
+    found = {}
+    commits = task_commits(tid)
+    if not commits:
+        return found, commits
+    start = [c for c in commits if c[2] == "chore(%s): start" % tid]
+    found["start"] = (start[0] if start else commits[0])[1]
+    done = [c for c in commits if c[2] == "chore(%s): done" % tid]
+    if done:
+        found["end"] = done[-1][1]
+    found["force"] = str(sum(1 for c in commits if c[2].startswith("chore(%s): force status" % tid)))
+
+    task_files = [p for p in glob.glob(os.path.join(root, ".ai/tasks", tid + "-*.md")) if not p.endswith(".decisions.md")]
+    decisions = ".ai/tasks/%s.decisions.md" % tid
+    spec = header_field(task_files[0], "Spec") if task_files else ""
+    paths = [p for p in (spec, decisions) if p]
+    approved = [c for c in commits if c[2] in ("docs(%s): spec approved" % tid, "spec(%s): approved spec" % tid)]
+    if approved:
+        base = approved[0][0]
+    else:  # T1: the first commit of the decisions file is the baseline
+        first = git("log", "--reverse", "--no-merges", "--format=%H", "--", decisions).split()
+        base = first[0] if first else ""
+    if base:
+        shas = git("log", "--no-merges", "--format=%H%x09%s", base + "..HEAD", "--", *paths).splitlines()
+        found["amend"] = str(sum(1 for s in shas if "(" + tid + ")" in s))
+    return found, commits
+
+
+# ---------- transcripts ----------
+
+def session_dirs(tid):
+    porcelain = git("worktree", "list", "--porcelain").splitlines()
+    main = porcelain[0].split(" ", 1)[1]
+    worktree = os.path.join(os.path.dirname(main), os.path.basename(main) + "-" + tid)
+    base = os.path.expanduser("~/.claude/projects")
+    exact = os.path.join(base, re.sub(r"[^A-Za-z0-9]", "-", worktree))
+    if os.path.isdir(exact):
+        return [exact]
+    return sorted(d for d in glob.glob(os.path.join(base, "*-" + tid)) if os.path.isdir(d))
+
+
+def user_text(entry):
+    if entry.get("type") != "user" or entry.get("isSidechain") or entry.get("isMeta") or entry.get("isCompactSummary"):
+        return None
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        if any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+            return None
+        texts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+        return "\n".join(texts) if texts else None
+    return None
+
+
+def count_turns(dirs):
+    seen = set()
+    turns = 0
+    for d in dirs:
+        for path in sorted(glob.glob(os.path.join(d, "*.jsonl"))):  # top level only: subagents live deeper
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:
+                        continue
+                    text = user_text(entry)
+                    if text is None:
+                        continue
+                    uid = entry.get("uuid") or (path, line)
+                    if uid in seen:  # resumed sessions repeat earlier entries
+                        continue
+                    seen.add(uid)
+                    t = text.strip()
+                    if not t or t.startswith(("<local-command-", "<bash-stdout", "<bash-stderr", "[Request interrupted")):
+                        continue
+                    m = re.search(r"<command-name>\s*(/[^<\s]+)", t)
+                    if m and m.group(1) in LOCAL_COMMANDS:
+                        continue
+                    turns += 1
+    return turns
+
+
+# ---------- table ----------
+
+def split_row(line):
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def join_row(cells):
+    return "| " + " | ".join(cells) + " |"
+
+
+def pair(cell):
+    if ARROW.strip() in cell:
+        a, b = cell.split(ARROW.strip(), 1)
+        return a.strip(), b.strip()
+    return cell.strip(), ""
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Fill a task row in .ai/pilot-log.md")
+    ap.add_argument("task", help="T-001")
+    ap.add_argument("--start", help="HH:MM")
+    ap.add_argument("--end", help="HH:MM")
+    ap.add_argument("--turns")
+    ap.add_argument("--usage-before", help="e.g. 26%%")
+    ap.add_argument("--usage-after", help="e.g. 80%%")
+    ap.add_argument("--interventions")
+    ap.add_argument("--false-done")
+    ap.add_argument("--findings", help='e.g. "S 7 (1) / Sp 8 (5)"')
+    ap.add_argument("--recall", help="e.g. 5/6")
+    ap.add_argument("--no-transcripts", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+
+    tid = a.task.upper()
+    if not re.fullmatch(r"T-\d+", tid):
+        die("ожидаю ID вида T-001")
+    root = git("rev-parse", "--show-toplevel").strip()
+    log_path = os.path.join(root, ".ai/pilot-log.md")
+    with open(log_path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+
+    hdr_i = next((i for i, l in enumerate(lines) if l.startswith("| Задача | Тир |")), None)
+    if hdr_i is None:
+        die("не нашёл сводную таблицу в .ai/pilot-log.md")
+    header = split_row(lines[hdr_i])
+    col = {k: header.index(v) for k, v in COLS.items() if v in header}
+    row_i = next((i for i in range(hdr_i + 2, len(lines)) if lines[i].startswith("| %s |" % tid)), None)
+    if row_i is None:
+        die("в сводной таблице нет строки " + tid)
+    cells = split_row(lines[row_i])
+    cells += [""] * (len(header) - len(cells))
+    before = list(cells)
+
+    derived, commits = from_git(tid, root)
+    if not a.no_transcripts:
+        dirs = session_dirs(tid)
+        if dirs:
+            derived["turns"] = str(count_turns(dirs))
+            print("Транскрипты: " + ", ".join(dirs))
+        else:
+            print("Транскрипты для %s не найдены в ~/.claude/projects (ходы не посчитаны)" % tid)
+
+    notes = []
+
+    def put(key, value, explicit, sub=None):
+        """sub: None for plain cells, 0/1 for the parts of an 'A → B' cell."""
+        if value is None or key not in col:
+            return
+        i = col[key]
+        if sub is None:
+            cur = cells[i]
+            if explicit or not cur:
+                cells[i] = value
+            elif cur != value:
+                notes.append("%s: оставил «%s», по данным: %s" % (COLS[key], cur, value))
+            return
+        parts = list(pair(cells[i]))
+        if explicit or not parts[sub]:
+            parts[sub] = value
+        elif parts[sub] != value:
+            notes.append("%s: оставил «%s», по данным: %s" % (COLS[key], parts[sub], value))
+        cells[i] = (parts[0] + ARROW + parts[1]).strip()
+
+    put("time", a.start or derived.get("start"), bool(a.start), 0)
+    put("time", a.end or derived.get("end"), bool(a.end), 1)
+    put("usage", a.usage_before, True, 0)
+    put("usage", a.usage_after, True, 1)
+    put("turns", a.turns or derived.get("turns"), bool(a.turns))
+    put("force", derived.get("force"), False)
+    put("amend", derived.get("amend"), False)
+    put("interventions", a.interventions, True)
+    put("false_done", a.false_done, True)
+    put("findings", a.findings, True)
+    put("recall", a.recall, True)
+
+    lines[row_i] = join_row(cells)
+    print("было:  " + join_row(before))
+    print("стало: " + lines[row_i])
+    for n in notes:
+        print("ℹ️  " + n + " (передай флаг, чтобы заменить)")
+    empty = [header[i] for i in range(2, len(header)) if not cells[i] or cells[i].endswith(ARROW.strip())]
+    if empty:
+        print("Пусто: " + ", ".join(empty))
+
+    timeline = [c for c in commits if re.match(r"chore\(%s\): (start|status |force status|done)" % re.escape(tid), c[2])]
+    if timeline:
+        print("Этапы по git (для таблицы «По этапам»):")
+        for _, hhmm, subj in timeline:
+            print("  %s  %s" % (hhmm, subj))
+    tags = []
+    for _, _, subj in commits:
+        m = re.search(r"\(review ([^)]*)\)", subj)
+        if m and m.group(1) not in tags:
+            tags.append(m.group(1))
+    if tags:
+        print("Коммиты с пометкой (review …): " + "; ".join(tags))
+
+    if a.dry_run:
+        print("--dry-run: файл не изменён")
+        return
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print("✅ записано в .ai/pilot-log.md (не закоммичено)")
+
+
+if __name__ == "__main__":
+    main()

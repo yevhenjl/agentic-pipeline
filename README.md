@@ -67,6 +67,8 @@ cd ../trading-lab-T-001 && claude
 
 Полезное в терминале: `.ai/bin/task status` (статусы всех задач), `.ai/bin/task verify`, `.ai/bin/task force-status <статус>` (ручной обход ворот, с коммитом; отмечай в журнале).
 
+После `/task-done` заполни строку сводки: `.ai/bin/pilot-log T-001 --end 23:55 --recall 5/6 --findings "S 7 (1) / Sp 8 (5)"`. Из git скрипт берёт время, force-status и поправки спеки, из транскриптов в `~/.claude/projects` — твои ходы; остальное — флагами (`--help`). Сначала можно `--dry-run`. Коммит за тобой.
+
 ## 2. T-002 (T1) и T-003 (T3)
 
 - **T-002 (T1):** `/grill-with-docs` (1–2 раунда) → `/task-implement` → `/task-review` → `/task-retro` → `/task-done`. Спекой служат задача и decisions.
