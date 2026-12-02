@@ -9,7 +9,7 @@ The Standards axis of `/code-review` checks the diff against this file and `.spe
 - **[hard]** Validate every input at the boundary (Pydantic models, typed WS message parsers). Unknown message types are ignored and logged, not crashed on.
 - **[hard]** Time is injected (a clock function or parameter), so windows, throttling and backoff are testable without `sleep`.
 - Domain logic is pure and has no I/O. HTTP, WebSocket and timers sit at the edges and call into it.
-- Names come from `GLOSSARY.md` when a term exists there.
+- If `GLOSSARY.md` exists and defines a term, names follow it, and the words under `_Avoid_` are not used. A missing `GLOSSARY.md`, or a term it does not define, is never a finding: the glossary grows lazily during `/grill-with-docs`.
 - No speculative abstraction: in-memory first; scaling ideas go to `plan.md` → "Scaling notes".
 
 ## Python (backend)

@@ -18,19 +18,25 @@ spec_engine:
 skills:
   source: mattpocock/skills
   ref: v1.3.2                        # точные коммиты в skills-lock.json
-  installed: [grilling, grill-me, code-review, setup-matt-pocock-skills]
+  installed: [grilling, grill-with-docs, domain-modeling, code-review, to-tickets, retro, writing-for-agents, setup-matt-pocock-skills]
+
+commands: "/grill-with-docs, /task-specify, /task-approve, /task-plan, /task-implement, /task-review, /task-retro, /task-done; движок .ai/bin/task"
+breakdown_default: { T1: none, T2: tasks, T3: tickets }   # переопределяется строкой Breakdown: в задаче
+models:
+  main: opus                 # grill, specify, plan, review
+  implementer: sonnet        # .claude/agents/implementer.md, запускается из /task-implement (context: fork)
 
 tiers:
   T1:
-    stages: [grill-lite, plan-mode, implement, verify, review, merge]
+    stages: [grill-lite, implement, review, retro, done]
     spec: task+decisions
   T2:
-    stages: [grill, specify, spec-gate, plan, tasks, implement, converge, verify, review, merge]
-    spec_gate: "Spec: approved в файле задачи"
+    stages: [grill, specify, approve, plan, tasks, implement, converge, review, retro, done]
+    spec_gate: "/task-approve"
   T3:
-    stages: [grill, specify, security-checklist, threat-model, adr, spec-commit,
-             plan, tasks, analyze, implement, converge, verify, review, merge]
-    spec_gate: "отдельный коммит spec(T-xxx) в main до кода"
+    stages: [grill, specify, threat-model, approve+merge-spec, plan, tickets,
+             implement-per-ticket, review, retro, done]
+    spec_gate: "/task-approve: threat-model + ADR, merge спеки в main до кода"
 
 pilot:
   order: [T-001, T-002, T-003]

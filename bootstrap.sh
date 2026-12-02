@@ -5,7 +5,7 @@ set -euo pipefail
 SPECKIT_REF="v1.4.7"
 SKILLS_REPO="https://github.com/mattpocock/skills/tree/v1.3.2"
 SKILLS_CLI="skills@1.10.0"
-SKILLS=(grilling grill-me code-review setup-matt-pocock-skills)
+SKILLS=(grilling grill-with-docs domain-modeling code-review to-tickets retro writing-for-agents setup-matt-pocock-skills)
 
 cd "$(dirname "$0")"
 
@@ -30,6 +30,7 @@ echo "==> mattpocock/skills: ${SKILLS[*]}"
 npx -y "$SKILLS_CLI" add "$SKILLS_REPO" -s "${SKILLS[@]}" -a claude-code -y --copy
 
 mkdir -p docs/adr specs
+chmod +x .ai/bin/task
 cp .claude/skills/setup-matt-pocock-skills/domain.md docs/agents/domain.md
 
 git add -A

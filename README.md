@@ -11,6 +11,8 @@
 Что внутри:
 
 - `CLAUDE.md` — правила конвейера и тиров для агента.
+- `.ai/bin/task` и `.claude/skills/task-*` — конвейер: ворота, статусы, коммиты, verify, merge.
+- `.claude/agents/implementer.md` — субагент для кода на Sonnet.
 - `CODING_STANDARDS.md` — ось Standards для `/code-review`.
 - `docs/agents/` — настройки skills Мэтта: трекер = `.ai/tasks/`, спеки = `specs/` spec-kit.
 - `.ai/tasks/` — задачи без референсных решений.
@@ -26,7 +28,7 @@
 ./bootstrap.sh
 ```
 
-Скрипт ставит spec-kit `v1.4.7` (команды `/speckit-*` вызываются только вручную) и четыре skills из `mattpocock/skills` `v1.3.2`: `grilling`, `grill-me`, `code-review`, `setup-matt-pocock-skills`. Точные коммиты фиксируются в `skills-lock.json`. Перед первым запуском пролистай `.claude/skills/*/SKILL.md`: skills работают с полными правами агента.
+Скрипт ставит spec-kit `v1.4.7` (команды `/speckit-*` вызываются только вручную) и восемь skills из `mattpocock/skills` `v1.3.2`: `grill-with-docs` (+ `grilling`, `domain-modeling`), `to-tickets`, `code-review`, `retro` (+ `writing-for-agents`), `setup-matt-pocock-skills`. Точные коммиты фиксируются в `skills-lock.json`. Перед первым запуском пролистай `.claude/skills/*/SKILL.md`: skills работают с полными правами агента.
 
 Затем конституция:
 
@@ -37,35 +39,43 @@ claude
 
 Проверь `.specify/memory/constitution.md`, закоммить: `docs(constitution): initial`.
 
-## 1. Первая задача: T-001 (T2)
+## 1. Как идёт задача
+
+Статусы, коммиты этапов, ворота, verify и merge делает скрипт `.ai/bin/task`. Руками ничего править и коммитить не нужно: каждый `/task-*` сначала коммитит результат предыдущего этапа, проверяет ворота и ставит `Status:`. Если ворота не пройдены, skill прерывается с сообщением `⛔ task: …`.
 
 ```bash
-git worktree add ../trading-lab-T-001 -b T-001-challenges-engine
+.ai/bin/task start T-001          # из main: worktree ../trading-lab-T-001 + ветка
 cd ../trading-lab-T-001 && claude
 ```
 
 Запиши в `.ai/pilot-log.md` время начала и `/usage`.
 
-| # | Что ввести | Что проверить перед «ок» |
-|---|---|---|
-| 1 | `/grill-me .ai/tasks/T-001-challenges-engine.md` | Отвечай на раунды; в конце агент пишет `.ai/tasks/T-001.decisions.md`. Сверь с ключом → Grilling recall |
-| 2 | `/speckit-specify @.ai/tasks/T-001-challenges-engine.md @.ai/tasks/T-001.decisions.md` | Спека без решений «как», все решения из grill перенесены. В задаче: `Spec: specs/001-.../spec.md`, `Spec: approved` |
-| 3 | `/speckit-plan backend/ на FastAPI + uv, in-memory, с разделом Scaling notes` | Где швы для тестов, нет ли Redis/Kafka в коде |
-| 4 | `/speckit-tasks` | Тесты идут раньше реализации |
-| 5 | `/speckit-implement`, затем `/speckit-converge` до `Converged` | Сколько раз пришлось вмешаться |
-| 6 | «Прогони verify по CLAUDE.md» | В чате реальный вывод pytest и ruff |
-| 7 | `/code-review main specs/001-.../spec.md` | Какие находки верные, какие ложные |
-| 8 | Merge в main вручную, retro в `.ai/pilot-log.md` | — |
+| # | Что ввести в Claude Code | Модель | Что проверить перед следующим шагом |
+|---|---|---|---|
+| 1 | `/grill-with-docs .ai/tasks/T-001-challenges-engine.md` | Opus | Попутно появятся `GLOSSARY.md` и, может быть, ADR. В конце попроси записать decisions. Сверь с ключом → Grilling recall |
+| 2 | `/task-specify` | Opus | Спека: все решения из grill на месте, нет «как», нет `[NEEDS CLARIFICATION]`. Правки — обычными сообщениями |
+| 3 | `/task-approve` | Opus | Это и есть твоё «одобряю»: скрипт заполнит `Spec:`, `Status:` и закоммитит |
+| 4 | `/task-plan backend/ на FastAPI + uv, in-memory` | Opus | Швы для тестов, раздел Scaling notes, тесты раньше кода в `tasks.md` (для T3 — тикеты, см. ниже) |
+| 5 | `/task-implement` | **Sonnet** (субагент `implementer`) | Отчёт субагента: что сделано, verify, отклонения, вопросы |
+| 6 | `/task-review` | Opus | Скрипт сам прогоняет verify. При `VERIFY: FAIL` ревью не запускается |
+| 7 | `/task-retro` | Opus | Ранжированные предложения по окружению агента. Выбери, какие применить; блок Retro в журнал агент запишет сам |
+| 8 | `/task-done` | — | Скрипт проверит retro и verify и смёржит в main |
 
-`/clear` после этапов 1, 2 и 5, если `/context` показывает больше половины.
+После `/task-done` закрой Claude Code и выполни `.ai/bin/task cleanup T-001` из основной папки.
+
+`/clear` после этапов 1, 2 и 4, если `/context` показывает больше половины. Состояние живёт в файлах и коммитах, поэтому после `/clear` ничего не теряется.
+
+Полезное в терминале: `.ai/bin/task status` (статусы всех задач), `.ai/bin/task verify`, `.ai/bin/task force-status <статус>` (ручной обход ворот, с коммитом; отмечай в журнале).
 
 ## 2. T-002 (T1) и T-003 (T3)
 
-- **T-002:** grill в 1–2 раунда → plan mode Claude Code → реализация → verify → `/code-review main .ai/tasks/T-002-order-book.md .ai/tasks/T-002.decisions.md`.
-- **T-003:** после specify ещё `/speckit-checklist security`, `threat-model.md` в папке спеки, ADR в `docs/adr/`, отдельный коммит `spec(T-003)` в main, `/speckit-analyze` перед implement.
+- **T-002 (T1):** `/grill-with-docs` (1–2 раунда) → `/task-implement` → `/task-review` → `/task-retro` → `/task-done`. Спекой служат задача и decisions.
+- **T-003 (T3):** `/task-specify` дополнительно пишет `threat-model.md` и, если grill их не создал, ADR. `/task-approve` не пропустит без них и смёржит спеку в main до кода. `/task-plan` вместо `tasks.md` режет работу на вертикальные тикеты через `to-tickets` (бэкенд + WS + фронт в каждом), с опросом по гранулярности. Тикеты лежат в `specs/NNN-*/tickets/`.
+  `/task-implement` берёт один разблокированный тикет за запуск, каждый раз в свежем субагенте. Повторяй, пока скрипт не скажет «все тикеты done». `/task-review` не пустит, пока хоть один тикет не закрыт.
+  Разбиение задаётся строкой `Breakdown:` в шапке задачи (`none` / `tasks` / `tickets`). Можно поменять до `/task-plan`, например попробовать тикеты на T2.
 
 Задачи идут по очереди: spec-kit нумерует `specs/NNN-*` по содержимому своего worktree, и параллельные ветки получат одинаковые номера.
 
 ## 3. После трёх задач
 
-По журналу решаем, что автоматизировать первым (`/sdlc init`, хуки verify и обрезки вывода, `/task start`), что поправить в CLAUDE.md и skills, и только потом подключаем Jira, GitHub и Slack.
+По журналу решаем, что ещё автоматизировать (`/sdlc init`, хуки обрезки вывода), что поправить в CLAUDE.md и skills, и только потом подключаем Jira, GitHub и Slack.

@@ -1,0 +1,344 @@
+#!/usr/bin/env bash
+# task: детерминированная часть конвейера AI SDLC v2 (профиль local).
+# Ворота этапов, статусы в шапке задачи, коммиты, verify, merge.
+# Вызывается из skills /task-* (shell injection) и из терминала.
+# Совместим с bash 3.2 (macOS).
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "task: не git-репозиторий" >&2; exit 2; }
+cd "$ROOT"
+
+die() { echo "⛔ task: $*"; [ -t 1 ] || echo "⛔ task: $*" >&2; exit 2; }
+ok()  { echo "✅ $*"; }
+
+# ---------- помощники ----------
+
+main_worktree() { git worktree list --porcelain | sed -n '1s/^worktree //p'; }
+
+task_id() {
+  local b; b="$(git branch --show-current)"
+  case "$b" in T-[0-9]*) echo "$b" | sed -E 's/^(T-[0-9]+).*/\1/' ;; *) die "ветка '$b' не похожа на задачу (ожидаю T-NNN-...)" ;; esac
+}
+
+task_file_for() {
+  local f; f="$(ls .ai/tasks/"$1"-*.md 2>/dev/null | grep -v '\.decisions\.md$' | head -1 || true)"
+  [ -n "$f" ] || die "нет файла задачи .ai/tasks/$1-*.md"
+  echo "$f"
+}
+
+get_field() { sed -n "s/^$2:[[:space:]]*//p" "$1" | head -1; }
+
+set_field() {
+  grep -q "^$2:" "$1" || die "в $1 нет строки '$2:'"
+  sed -i.bak "s|^$2:.*|$2: $3|" "$1" && rm -f "$1.bak"
+}
+
+commit_paths() { # msg path...
+  local msg="$1"; shift; local p
+  for p in "$@"; do [ -e "$p" ] && ! git check-ignore -q "$p" && git add -A -- "$p"; done
+  if git diff --cached --quiet; then return 1; fi
+  git commit -q -m "$msg" && ok "commit: $msg"
+}
+
+commit_all() { # msg
+  git add -A
+  if git diff --cached --quiet; then return 1; fi
+  git commit -q -m "$1" && ok "commit: $1"
+}
+
+commit_lockfiles() { commit_paths "chore($ID): update lockfiles" backend/uv.lock frontend/package-lock.json || true; }
+
+feature_dir() {
+  local d=""
+  if [ -f .specify/feature.json ]; then
+    d="$(sed -n 's/.*"feature_directory"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' .specify/feature.json)"
+  fi
+  if [ -z "$d" ] && [ -d specs ]; then d="$(ls -dt specs/*/ 2>/dev/null | head -1 | sed 's:/$::')"; fi
+  echo "$d"
+}
+
+require_status() { # file allowed...
+  local f="$1"; shift; local s; s="$(get_field "$f" Status)"
+  for a in "$@"; do [ "$s" = "$a" ] && return 0; done
+  die "статус '$s', а для этого этапа нужен: $*"
+}
+
+load() { # заполняет ID TF TIER STATUS DEC
+  ID="$(task_id)"; TF="$(task_file_for "$ID")"
+  TIER="$(get_field "$TF" Tier)"; STATUS="$(get_field "$TF" Status)"
+  DEC=".ai/tasks/$ID.decisions.md"
+}
+
+strip_frontmatter() { awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' "$1"; }
+
+inject() {
+  local f=".claude/skills/$1/SKILL.md"
+  [ -f "$f" ] || die "нет $f"
+  echo; echo "<!-- BEGIN $1 -->"; strip_frontmatter "$f"; echo "<!-- END $1 -->"
+}
+
+spec_ref() { # что передать в /code-review как спеку
+  if [ "$TIER" = "T1" ]; then echo "$TF $DEC"; else echo "$(get_field "$TF" Spec)"; fi
+}
+
+# ---------- разбиение: tasks.md (spec-kit) или тикеты (to-tickets) ----------
+
+breakdown() { # none | tasks | tickets; строка Breakdown: в шапке, иначе по тиру
+  local b; b="$(get_field "$TF" Breakdown)"
+  if [ -n "$b" ]; then echo "$b"; return; fi
+  case "$TIER" in T1) echo none ;; T2) echo tasks ;; *) echo tickets ;; esac
+}
+
+tickets_dir() { echo "$(feature_dir)/tickets"; }
+ticket_files() { ls "$(tickets_dir)"/[0-9][0-9]-*.md 2>/dev/null || true; }
+ticket_status() { sed -n 's/^\*\*Status:\*\*[[:space:]]*//p' "$1" | head -1 | tr -d ' '; }
+set_ticket_status() { sed -i.bak "s|^\*\*Status:\*\*.*|**Status:** $2|" "$1" && rm -f "$1.bak"; }
+ticket_num() { basename "$1" | cut -c1-2; }
+ticket_blockers() { # только двузначные номера: "**Blocked by:** 01, 03" или "None"
+  sed -n 's/^\*\*Blocked by:\*\*//p' "$1" | head -1 | grep -oE '(^|[^0-9])[0-9]{2}([^0-9]|$)' | grep -oE '[0-9]{2}' || true
+}
+
+ticket_by_num() { ls "$(tickets_dir)/$1"-*.md 2>/dev/null | head -1; }
+
+is_unblocked() {
+  local n f; for n in $(ticket_blockers "$1"); do
+    f="$(ticket_by_num "$n")"; [ -n "$f" ] || return 1
+    [ "$(ticket_status "$f")" = "done" ] || return 1
+  done; return 0
+}
+
+tickets_summary() {
+  local f; for f in $(ticket_files); do
+    printf '  %s  %-15s %s\n' "$(ticket_num "$f")" "$(ticket_status "$f")" "$(sed -n '1s/^# //p' "$f")"
+  done
+}
+
+pick_ticket() { # печатает путь тикета, который брать сейчас
+  local f
+  for f in $(ticket_files); do [ "$(ticket_status "$f")" = "in-progress" ] && { echo "$f"; return 0; }; done
+  for f in $(ticket_files); do
+    [ "$(ticket_status "$f")" = "ready-for-agent" ] && is_unblocked "$f" && { echo "$f"; return 0; }
+  done
+  return 0
+}
+
+grill_docs() { echo "$DEC" GLOSSARY.md docs/adr; }
+
+# ---------- verify ----------
+
+run_check() { # name dir cmd...
+  local name="$1" dir="$2"; shift 2; local out rc
+  set +e; out="$(cd "$dir" && "$@" 2>&1)"; rc=$?; set -e
+  if [ $rc -eq 0 ]; then echo "  ✅ $name"; else echo "  ❌ $name (exit $rc)"; VERIFY_OK=0; fi
+  echo "$out" | tail -n 12 | sed 's/^/      /'
+}
+
+verify() {
+  VERIFY_OK=1; local any=0
+  echo "## Verify ($(date '+%H:%M:%S'))"
+  if [ -f backend/pyproject.toml ]; then
+    any=1; echo "backend:"
+    run_check "pytest" backend uv run pytest -q
+    run_check "ruff" backend uv run ruff check .
+  fi
+  if [ -f frontend/package.json ]; then
+    any=1; echo "frontend:"
+    run_check "vitest" frontend npm test -- --run
+    run_check "tsc" frontend npx tsc --noEmit
+    run_check "lint" frontend npm run lint
+  fi
+  [ $any -eq 1 ] || { echo "  ⚠️ нет backend/pyproject.toml и frontend/package.json — проверять нечего"; VERIFY_OK=0; }
+  if [ $VERIFY_OK -eq 1 ]; then echo "VERIFY: PASS"; else echo "VERIFY: FAIL"; fi
+}
+
+# ---------- команды ----------
+
+cmd_start() { # из main: task start T-001
+  local id="${1:-}"; [ -n "$id" ] || die "использование: .ai/bin/task start T-001"
+  [ "$(git branch --show-current)" = "main" ] || die "запускай start из основной папки на ветке main"
+  [ -z "$(git status --porcelain)" ] || die "в main есть незакоммиченные изменения"
+  local tf br wt; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
+  [ -n "$br" ] || die "в $tf пустая строка Branch:"
+  wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
+  if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
+  ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
+  ok "worktree $wt, ветка $br, Status: grilling"
+  echo "Дальше:  cd \"$wt\" && claude   →   /grill-with-docs $tf"
+}
+
+cmd_pre() {
+  load
+  case "${1:-}" in
+    specify)
+      [ "$TIER" != "T1" ] || die "$ID — T1, spec-kit не нужен: после grill сразу /task-implement"
+      require_status "$TF" grilling spec
+      [ -s "$DEC" ] || die "нет $DEC — закончи /grill-with-docs и попроси записать decisions"
+      commit_paths "docs($ID): grilling decisions, glossary, ADRs" $(grill_docs) || true
+      set_field "$TF" Status spec; commit_paths "chore($ID): status spec" "$TF" || true
+      echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
+      ;;
+    plan)
+      require_status "$TF" spec-approved planning
+      set_field "$TF" Status planning; commit_paths "chore($ID): status planning" "$TF" || true
+      echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $(breakdown)"
+      echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"
+      [ "$(breakdown)" = "tickets" ] && echo "TICKETS_DIR: $(tickets_dir)"
+      ;;
+    implement)
+      local mode; mode="$(breakdown)"
+      if [ "$mode" = "none" ]; then
+        require_status "$TF" grilling in-progress
+        [ -s "$DEC" ] || die "нет $DEC — закончи /grill-with-docs"
+        commit_paths "docs($ID): grilling decisions, glossary, ADRs" $(grill_docs) || true
+      else
+        require_status "$TF" spec-approved planning in-progress
+        local fd; fd="$(feature_dir)"
+        if [ "$mode" = "tickets" ]; then
+          [ -n "$(ticket_files)" ] || die "нет тикетов в $(tickets_dir) — сначала /task-plan"
+        else
+          [ -f "$fd/tasks.md" ] || die "нет $fd/tasks.md — сначала /task-plan"
+        fi
+        commit_paths "docs($ID): plan and breakdown" specs GLOSSARY.md docs/adr || true
+      fi
+      set_field "$TF" Status in-progress; commit_paths "chore($ID): status in-progress" "$TF" || true
+      echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"
+      echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
+      [ "$mode" = "none" ] || { echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"; }
+      if [ "$mode" = "tickets" ]; then
+        local t; t="$(pick_ticket || true)"
+        if [ -z "$t" ]; then
+          echo "TICKETS:"; tickets_summary
+          if [ -z "$(for f in $(ticket_files); do [ "$(ticket_status "$f")" = "done" ] || echo x; done; true)" ]; then
+            die "все тикеты done — дальше /task-review"
+          fi
+          die "нет разблокированных тикетов (проверь Blocked by)"
+        fi
+        if [ "$(ticket_status "$t")" = "in-progress" ]; then
+          echo "⚠️ тикет $(ticket_num "$t") остался in-progress с прошлого запуска — продолжаем его"
+        else
+          set_ticket_status "$t" in-progress; commit_paths "chore($ID): start ticket $(ticket_num "$t")" "$t" || true
+        fi
+        echo "TICKET_FILE: $t"
+        echo "TICKETS:"; tickets_summary
+      fi
+      ;;
+    review)
+      require_status "$TF" in-progress review
+      if [ "$(breakdown)" = "tickets" ]; then
+        local left; left="$(for f in $(ticket_files); do [ "$(ticket_status "$f")" = "done" ] || basename "$f"; done; true)"
+        [ -z "$left" ] || { tickets_summary; die "не все тикеты done: $(echo $left) — запусти /task-implement ещё раз"; }
+      fi
+      verify > /tmp/task-verify.$$ 2>&1 || true
+      commit_lockfiles
+      if [ -n "$(git status --porcelain)" ]; then
+        echo "⚠️ implementer оставил незакоммиченные изменения — коммичу их (отметь в pilot-log):"
+        git status --short | sed 's/^/   /'
+        commit_all "chore($ID): leftovers before review" || true
+      fi
+      set_field "$TF" Status review; commit_paths "chore($ID): status review" "$TF" || true
+      echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "FIXED_POINT: main"; echo "SPEC_REF: $(spec_ref)"
+      echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
+      cat /tmp/task-verify.$$; rm -f /tmp/task-verify.$$
+      ;;
+    retro)
+      require_status "$TF" review
+      echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "PILOT_LOG: .ai/pilot-log.md"
+      echo "SESSION_LOG_DIRS (транскрипты Claude Code для этого worktree, включая субагентов):"
+      ls -d "$HOME"/.claude/projects/*"$(basename "$ROOT")"* 2>/dev/null | sed 's/^/  /' || echo "  (не найдены — ищи сам в ~/.claude/projects/)"
+      echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
+      ;;
+    *) die "pre: неизвестный этап '${1:-}'" ;;
+  esac
+}
+
+cmd_approve() {
+  load
+  [ "$TIER" != "T1" ] || die "$ID — T1, утверждать спеку не нужно"
+  require_status "$TF" spec
+  local fd; fd="$(feature_dir)"
+  [ -n "$fd" ] && [ -f "$fd/spec.md" ] || die "не нашёл spec.md (feature dir: '${fd:-?}') — сначала /task-specify"
+  if grep -q 'NEEDS CLARIFICATION' "$fd/spec.md"; then die "в $fd/spec.md остались [NEEDS CLARIFICATION]"; fi
+  if [ "$TIER" = "T3" ]; then
+    [ -s "$fd/threat-model.md" ] || die "T3: нет $fd/threat-model.md"
+    ls docs/adr/*.md >/dev/null 2>&1 || die "T3: нет ни одного ADR в docs/adr/"
+  fi
+  set_field "$TF" Spec "$fd/spec.md"; set_field "$TF" Status spec-approved
+  local msg="docs($ID): spec approved"; [ "$TIER" = "T3" ] && msg="spec($ID): approved spec"
+  commit_paths "$msg" "$fd" .specify/feature.json "$TF" docs/adr GLOSSARY.md || die "нечего коммитить"
+  ok "Spec: $fd/spec.md, Status: spec-approved"
+  if [ "$TIER" = "T3" ]; then
+    local mw br; mw="$(main_worktree)"; br="$(git branch --show-current)"
+    [ "$(git -C "$mw" branch --show-current)" = "main" ] || die "T3: основная папка $mw не на main — смёржи спеку вручную"
+    [ -z "$(git -C "$mw" status --porcelain)" ] || die "T3: в $mw есть незакоммиченные изменения"
+    git -C "$mw" merge -q --no-ff --no-edit "$br" -m "spec($ID): merge approved spec into main" && ok "T3: спека смёржена в main до кода"
+  fi
+  echo "Дальше: /task-plan <технические указания>"
+}
+
+cmd_done() {
+  load
+  require_status "$TF" review
+  grep -q "^### Retro $ID" .ai/pilot-log.md || die "нет блока '### Retro $ID' в .ai/pilot-log.md — запусти /task-retro"
+  commit_paths "docs($ID): retro" .ai/pilot-log.md || true
+  verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
+  commit_lockfiles
+  [ -z "$(git status --porcelain)" ] || die "есть незакоммиченные изменения: $(git status --porcelain | tr '\n' ' ')"
+  set_field "$TF" Status done; commit_paths "chore($ID): done" "$TF" .ai/pilot-log.md || true
+  local mw br; mw="$(main_worktree)"; br="$(git branch --show-current)"
+  [ "$(git -C "$mw" branch --show-current)" = "main" ] || die "основная папка $mw не на main"
+  [ -z "$(git -C "$mw" status --porcelain)" ] || die "в $mw есть незакоммиченные изменения"
+  git -C "$mw" merge -q --no-ff --no-edit "$br" -m "merge($ID): $br" && ok "смёржено в main"
+  echo "Закрой Claude Code и в терминале: cd \"$mw\" && .ai/bin/task cleanup $ID"
+}
+
+cmd_cleanup() {
+  local id="${1:-}"; [ -n "$id" ] || die "использование: .ai/bin/task cleanup T-001"
+  [ "$(git branch --show-current)" = "main" ] || die "запускай cleanup из основной папки"
+  local tf br wt; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
+  wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
+  [ -d "$wt" ] && git worktree remove "$wt" && ok "удалён worktree $wt"
+  git branch -d "$br" && ok "удалена ветка $br"
+}
+
+cmd_force_status() { # ручной обход ворот, виден в истории
+  load; local to="${1:-}"
+  case "$to" in todo|grilling|spec|spec-approved|planning|in-progress|review|done) ;; *) die "неизвестный статус '$to'" ;; esac
+  set_field "$TF" Status "$to"
+  commit_paths "chore($ID): force status $STATUS -> $to (manual)" "$TF" || true
+  ok "Status: $STATUS → $to (ручной обход, отметь в pilot-log)"
+}
+
+cmd_status() {
+  printf '%-7s %-4s %-14s %s\n' TASK TIER STATUS SPEC
+  for f in .ai/tasks/T-*.md; do
+    case "$f" in *.decisions.md) continue ;; esac
+    printf '%-7s %-4s %-14s %s\n' "$(basename "$f" | sed -E 's/^(T-[0-9]+).*/\1/')" \
+      "$(get_field "$f" Tier)" "$(get_field "$f" Status)" "$(get_field "$f" Spec)"
+  done
+}
+
+case "${1:-}" in
+  start)   shift; cmd_start "$@" ;;
+  pre)     shift; cmd_pre "$@" ;;
+  approve) cmd_approve ;;
+  verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
+  done)    cmd_done ;;
+  cleanup) shift; cmd_cleanup "$@" ;;
+  status)  cmd_status ;;
+  force-status) shift; cmd_force_status "$@" ;;
+  inject)  shift; inject "$1" ;;
+  inject-plan) load; inject speckit-plan
+               if [ "$(breakdown)" = "tickets" ]; then inject to-tickets
+               else inject speckit-tasks; [ "$TIER" = "T3" ] && inject speckit-analyze || true; fi ;;
+  inject-implement) load; [ "$(breakdown)" = "tasks" ] && { inject speckit-implement; inject speckit-converge; } || true ;;
+  *) cat <<'EOF'
+Использование: .ai/bin/task <команда>
+  start T-NNN      создать worktree и ветку задачи (из main)
+  status           статусы всех задач
+  verify           тесты и линтеры
+  cleanup T-NNN    удалить worktree и ветку после merge (из main)
+  force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
+Остальное вызывают skills /task-*: pre <stage>, approve, done, inject*.
+EOF
+     ;;
+esac

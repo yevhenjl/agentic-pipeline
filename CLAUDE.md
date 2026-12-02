@@ -5,61 +5,66 @@
 
 ## Главное правило
 
-Процессом фичи владеет только spec-kit (`/speckit-*`). Skills Мэтта Покока — дисциплины внутри этапов, а не второй конвейер.
-Ты работаешь только внутри текущего этапа. К следующему этапу переходишь после моего явного «ок».
-Команды `/grill-me`, `/speckit-*` и `/code-review` запускаю я. Сам их не вызывай и не предлагай пропустить этап.
+Процессом фичи владеет конвейер `/task-*`, внутри него — spec-kit. Skills Мэтта Покока — дисциплины внутри этапов, а не второй конвейер.
+Ворота, статусы в шапке задачи, коммиты этапов, verify и merge делает скрипт `.ai/bin/task`. Его вызывают сами skills `/task-*`. Не меняй строки `Status:` и `Spec:` руками и не коммить артефакты этапов (decisions, spec, plan, tasks) сам: это делает следующий этап.
+Ты работаешь только внутри текущего этапа. Команды `/grill-with-docs` и `/task-*` запускаю я. Сам их не вызывай и не предлагай пропустить этап.
+Если skill `/task-*` прервался с ошибкой `⛔ task:`, объясни мне, что не так, и предложи, как это исправить. В обход ворот не иди.
 
-## Конвейер по тирам
+## Конвейер
 
-Тир указан в шапке задачи (`Tier:`). Тир может только расти: если по ходу работы видишь, что задача тяжелее, скажи об этом и остановись.
+Тир указан в шапке задачи (`Tier:`). Тир может только расти: если видишь, что задача тяжелее, скажи об этом и остановись.
 
-| Этап | T1 Lite | T2 Standard | T3 Critical | Выход этапа |
-|---|---|---|---|---|
-| 1. Grill (`/grill-me`) | 1–2 раунда | полностью | полностью | `.ai/tasks/T-xxx.decisions.md` |
-| 2. Specify (`/speckit-specify`) | — | да | да | `specs/NNN-*/spec.md` |
-| 3. Security checklist (`/speckit-checklist security`) + `threat-model.md` + ADR | — | — | да | в папке спеки, `docs/adr/` |
-| 4. Spec gate | — | я ставлю `Spec: approved` в задаче | отдельный коммит `spec:` в main до кода | — |
-| 5. Plan + Tasks (`/speckit-plan`, `/speckit-tasks`) | plan mode Claude Code | да | да + `/speckit-analyze` | `plan.md`, `tasks.md` |
-| 6. Implement (`/speckit-implement`, затем `/speckit-converge`) | напрямую | да | да | код + тесты |
-| 7. Verify | да | да | да | вывод тестов и линтеров в чате |
-| 8. Review (`/code-review main`) | spec = задача + decisions | spec = `spec.md` | spec = `spec.md` | отчёт Standards / Spec |
-| 9. Merge | я | я | я | `git merge --no-ff` в main |
+| # | Команда | T1 | T2 | T3 | Что делает | Status после |
+|---|---|---|---|---|---|---|
+| 0 | `.ai/bin/task start T-xxx` (терминал, из main) | ✓ | ✓ | ✓ | worktree + ветка | grilling |
+| 1 | `/grill-with-docs <файл задачи>` | 1–2 раунда | ✓ | ✓ | вопросы → `T-xxx.decisions.md`, `GLOSSARY.md`, ADR | grilling |
+| 2 | `/task-specify` | — | ✓ | ✓ + threat model | коммит итогов grill, spec-kit specify | spec |
+| 3 | `/task-approve` | — | ✓ | ✓ + merge спеки в main | `Spec:` + коммит | spec-approved |
+| 4 | `/task-plan <тех. указания>` | — | plan + `tasks.md` | plan + тикеты (`to-tickets`) | разбиение по строке `Breakdown:` | planning |
+| 5 | `/task-implement` | ✓ | ✓ (весь `tasks.md`) | ✓ (один тикет за запуск, повторять) | субагент `implementer` (Sonnet) | in-progress |
+| 6 | `/task-review` | ✓ | ✓ | ✓ | verify скриптом + `code-review` (Standards / Spec) | review |
+| 7 | `/task-retro` | ✓ | ✓ | ✓ | `retro` Мэтта по сессиям задачи → блок в pilot-log | review |
+| 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main | done |
+
+Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет только субагент `implementer` на Sonnet.
 
 ### Этап 1: grilling
 
 - Вход: путь к файлу задачи. Файлы в `.ai/pilot/` не читай: это ключ для оценки пилота.
-- Когда фронтир пуст и я подтвердил общее понимание, запиши `.ai/tasks/T-xxx.decisions.md`. Разделы: Decisions (решение и причина), Rejected options, Assumptions, Open questions, Non-functional requirements, Out of scope.
-- Этот файл — вход для `/speckit-specify`. Для T1 он вместе с задачей служит спекой.
+- Для каждого входа задачи (API, события, конфиг, WS-сообщения) спроси, что считается невалидным и что тогда происходит. Каждая проверка, которую потом сделает код, должна быть решением отсюда.
+- Термины домена фиксируй в `GLOSSARY.md`, решения, которые трудно отменить, — в ADR (через `domain-modeling`).
+- Когда фронтир пуст и я подтвердил общее понимание, запиши `.ai/tasks/T-xxx.decisions.md`. Разделы: Decisions (решение и причина), Rejected options, Assumptions, Open questions, Non-functional requirements, Out of scope. Не коммить: это сделает следующий этап.
 
-### Этап 7: definition of done
+### Поправки спеки после `/task-approve`
 
-Не говори «готово», «работает» или «тесты проходят», пока не запустил команды в этой сессии и не показал их вывод (хвост и итоговую строку):
+Только с моего явного согласия. Правь `spec.md` и дополняй `T-xxx.decisions.md` одним коммитом `docs(T-xxx): amend spec — <что>`. Для T3 поправку после этого нужно смёржить в main (`git merge` делаю я). Каждая поправка — строка в Retro.
 
-- backend: `uv run pytest -q` и `uv run ruff check .`
-- frontend: `npm test -- --run`, `npx tsc --noEmit` и `npm run lint`
+### Definition of done
 
-Если что-то красное, так и скажи. Не переписывай тест под код без моего согласия.
+Утверждения «готово», «работает», «тесты проходят» допустимы только со ссылкой на вывод `.ai/bin/task verify` из этой сессии с `VERIFY: PASS`. Если что-то красное, так и скажи. Не переписывай тест под код без моего согласия.
 
-### Этап 8: code review
+### Review
 
-- Fixed point — `main`. Спеку передаю явно: `specs/NNN-*/spec.md` для T2/T3, `.ai/tasks/T-xxx.md` + `.ai/tasks/T-xxx.decisions.md` для T1.
-- Источники стандартов: `CODING_STANDARDS.md` и `.specify/memory/constitution.md`.
-- Замечания ревью не принимай вслепую: для каждого скажи «согласен / не согласен / нужна проверка» и почему. Исправления — отдельным коммитом.
+Замечания ревью не принимай вслепую: для каждого скажи «согласен / не согласен / нужна проверка» и почему. Исправления — отдельными коммитами `fix(T-xxx): ...` после моего решения.
+
+### Retro
+
+Предложения `retro` меняют окружение агента, а не код задачи. Применяй только те, что я выбрал, отдельными коммитами `chore(workflow): ...`. Механические ошибки лечатся проверкой (линтер, хук, verify), а не новой строкой в этом файле.
 
 ## Git
 
-- Одна задача = одна сессия Claude Code = один worktree (`../trading-lab-T-xxx`, ветка `T-xxx-<slug>`).
-- Коммиты маленькие, Conventional Commits, в сообщении ID задачи: `feat(T-001): ...`.
-- Без меня не делай `push`, `reset --hard`, `rebase`, `merge` в main и не удаляй ветки.
+- Одна задача = одна сессия Claude Code = один worktree (`../trading-lab-T-xxx`, ветка из строки `Branch:`).
+- Коммиты кода маленькие, Conventional Commits, в сообщении ID задачи: `feat(T-001): ...`.
+- Без меня не делай `push`, `reset --hard`, `rebase`, `merge` и не удаляй ветки.
 
 ## Журнал пилота
 
-В конце задачи допиши в `.ai/pilot-log.md` блок «Retro» по шаблону оттуда: что на каком этапе пошло не так и что поменять в CLAUDE.md, skills или конвейере. Цифры (время, лимиты) заполняю я.
+Блок `### Retro T-xxx` в `.ai/pilot-log.md` пишет `/task-retro`. Без него `/task-done` не пройдёт. Цифры (время, лимиты) заполняю я.
 
 ## Стек
 
-- `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
-- `frontend/`: React 18+, TypeScript strict, Vite, Vitest + Testing Library, ESLint.
+- `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff. Для `TestClient` в dev-зависимостях `httpx2>=2.0`, а не `httpx`.
+- `frontend/`: React 18+, TypeScript strict, Vite, Vitest + Testing Library, ESLint. В `package.json` должны быть скрипты `test` и `lint`: их вызывает verify.
 - Сейчас обе части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
 
 ## Agent skills
