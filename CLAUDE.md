@@ -65,7 +65,7 @@
 ## Стек
 
 - `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
-- `frontend/`: React 18+, TypeScript strict, Vite, Vitest + Testing Library, ESLint. В `package.json` должны быть скрипты `test` и `lint`: их вызывает verify.
+- `frontend/`: React 19, TypeScript 6 strict (не 7: typescript-eslint его пока не поддерживает), Vite, Vitest + jsdom + Testing Library, ESLint (`strictTypeChecked`, `--max-warnings 0`). Каркас уже в репозитории. verify вызывает `npm test -- --run`, `npx tsc -b` и `npm run lint`.
 - Сейчас обе части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
 
 ## Agent skills
