@@ -145,7 +145,7 @@ verify() {
   if [ -f frontend/package.json ]; then
     any=1; echo "frontend:"
     run_check "vitest" frontend npm test -- --run
-    run_check "tsc" frontend npx tsc --noEmit
+    run_check "tsc" frontend npx tsc -b   # --noEmit по solution-style tsconfig Vite ничего не проверяет
     run_check "lint" frontend npm run lint
   fi
   [ $any -eq 1 ] || { echo "  ⚠️ нет backend/pyproject.toml и frontend/package.json — проверять нечего"; VERIFY_OK=0; }
