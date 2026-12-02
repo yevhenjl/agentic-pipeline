@@ -221,7 +221,8 @@ def test_amount_at_precision_bounds_is_accepted_and_summed_exactly(app_client) -
     for i in range(3):
         response = client.post("/events", json=_event(clock, event_id=f"b-{i}", volume=big))
         assert response.status_code == 200
-    negative = client.post("/events", json=_event(clock, event_id="n", pnl="-999999999999.99999999"))
+    lowest_pnl = "-999999999999.99999999"
+    negative = client.post("/events", json=_event(clock, event_id="n", pnl=lowest_pnl))
     assert negative.status_code == 200
     progress = client.get("/users/u1/challenges", headers={"X-User-Id": "u1"}).json()
     assert progress[1]["progress"] == "3000000001199.99999997"

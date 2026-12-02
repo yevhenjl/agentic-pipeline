@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
+import re
+from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
@@ -50,17 +52,29 @@ class ChallengeOut(BaseModel):
         )
 
 
+# At most 12 integer and 8 fractional digits keep window sums inside the default 28-digit
+# decimal context, so engine arithmetic never rounds (research R13, constitution I).
+# [0-9] rather than \d: \d also matches non-ASCII digits.
+_AMOUNT = re.compile(r"-?[0-9]{1,12}(\.[0-9]{1,8})?")
+
+
 def _decimal_from_json_string(value: Any) -> Decimal:
     # JSON numbers would arrive as binary floats; only strings are accepted (D16, research R3).
     if not isinstance(value, str):
         raise ValueError("must be a decimal string, not a JSON number")
+    if not _AMOUNT.fullmatch(value):
+        raise ValueError("must be a plain decimal with <= 12 integer and <= 8 fractional digits")
+    return Decimal(value)
+
+
+def _iso_datetime_string(value: Any) -> datetime:
+    # Pydantic would also accept unix timestamps; the contract requires ISO 8601 (D16).
+    if not isinstance(value, str):
+        raise ValueError("must be an ISO 8601 string")
     try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise ValueError("not a decimal") from exc
-    if not parsed.is_finite():
-        raise ValueError("must be finite")
-    return parsed
+        return datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("must be an ISO 8601 datetime") from exc
 
 
 def _positive(value: Decimal) -> Decimal:
@@ -80,7 +94,7 @@ class EventIn(BaseModel):
     type: str = Field(min_length=1)
     pnl: DecimalString
     volume: Annotated[DecimalString, AfterValidator(_positive)]
-    ts: AwareDatetime
+    ts: Annotated[AwareDatetime, BeforeValidator(_iso_datetime_string)]
 
     def to_domain(self) -> TradeEvent:
         return TradeEvent(
