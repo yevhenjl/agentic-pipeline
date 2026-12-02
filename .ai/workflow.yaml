@@ -1,0 +1,38 @@
+# AI SDLC v2: конфиг пилота.
+# Пока его читает только человек (и CLAUDE.md повторяет правила).
+# Позже из этого файла будут работать `/sdlc init`, `/sdlc doctor` и `/sdlc sync`.
+version: 0.1-pilot
+profile: local
+
+ports:
+  tracker: { kind: local, path: .ai/tasks }          # позже: jira | github
+  vcs:     { kind: git, remote: none, worktrees: "../trading-lab-{task}" }
+  notify:  { kind: none }                            # позже: slack | telegram | desktop
+
+spec_engine:
+  kind: spec-kit
+  ref: v1.4.7
+  invoke: "/speckit-{command}"
+  model_invocation: false            # init с --no-model-invocation
+
+skills:
+  source: mattpocock/skills
+  ref: v1.3.2                        # точные коммиты в skills-lock.json
+  installed: [grilling, grill-me, code-review, setup-matt-pocock-skills]
+
+tiers:
+  T1:
+    stages: [grill-lite, plan-mode, implement, verify, review, merge]
+    spec: task+decisions
+  T2:
+    stages: [grill, specify, spec-gate, plan, tasks, implement, converge, verify, review, merge]
+    spec_gate: "Spec: approved в файле задачи"
+  T3:
+    stages: [grill, specify, security-checklist, threat-model, adr, spec-commit,
+             plan, tasks, analyze, implement, converge, verify, review, merge]
+    spec_gate: "отдельный коммит spec(T-xxx) в main до кода"
+
+pilot:
+  order: [T-001, T-002, T-003]
+  answer_key: .ai/pilot/answer-key.md   # агенту запрещено читать (.claude/settings.json)
+  log: .ai/pilot-log.md

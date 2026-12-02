@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Claude Code: личные настройки
+.claude/settings.local.json
+CLAUDE.local.md
+.ai/workflow.local.yaml
+
+# OS
+.DS_Store

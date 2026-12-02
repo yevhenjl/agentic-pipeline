@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.ai/pilot/**)",
+      "Bash(git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git branch -D:*)"
+    ],
+    "ask": [
+      "Bash(git merge:*)",
+      "Bash(git rebase:*)",
+      "Edit(./CLAUDE.md)",
+      "Edit(./.ai/workflow.yaml)",
+      "Edit(./.specify/memory/constitution.md)"
+    ]
+  }
+}
