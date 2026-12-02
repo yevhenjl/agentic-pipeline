@@ -1,21 +1,25 @@
 # Issue tracker: local markdown (pilot profile `local`)
 
-Work items live as markdown files in `.ai/tasks/`. Specs live where spec-kit puts them, in `specs/NNN-<slug>/`. Do not create `.scratch/` and do not write specs or tickets anywhere else: spec-kit is the single source of truth for specs and tasks.
+Work items live as markdown files in `.ai/tasks/`. Specs live where spec-kit puts them, in `specs/NNN-<slug>/`. Do not create `.scratch/`: spec-kit is the single source of truth for specs.
+
+Each task is broken down exactly one way, set by its `Breakdown:` line: `tasks` (spec-kit `tasks.md`), `tickets` (to-tickets, see below) or `none` (T1, no breakdown).
 
 ## Conventions
 
 - One work item per file: `.ai/tasks/T-NNN-<slug>.md`.
 - The header of each file has these lines:
   - `Tier:` T1 | T2 | T3
-  - `Status:` todo | grilling | spec | spec-approved | in-progress | review | done
+  - `Breakdown:` none | tasks | tickets (default by tier: T1 none, T2 tasks, T3 tickets)
+  - `Status:` todo | grilling | spec | spec-approved | planning | in-progress | review | done (меняет только `.ai/bin/task`)
   - `Spec:` path to `specs/NNN-<slug>/spec.md` once it exists (empty for T1)
   - `Branch:` git branch for the work
-- Grilling output sits next to the task: `.ai/tasks/T-NNN.decisions.md`.
+- Grilling output sits next to the task: `.ai/tasks/T-NNN.decisions.md`; `/grill-with-docs` also writes `GLOSSARY.md` and `docs/adr/`.
 - Commit messages carry the task ID, e.g. `feat(T-001): ...`.
 
 ## When a skill says "publish to the issue tracker"
 
-This repo does not use `to-spec`, `to-tickets` or `triage`. If a skill still asks, stop and ask the user instead of creating files.
+- `to-tickets` (only for tasks with `Breakdown: tickets`, run from `/task-plan`): write local ticket files to `specs/NNN-<slug>/tickets/NN-<slug>.md`, using the local ticket template. `**Blocked by:**` lists only two-digit ticket numbers or `None`; `**Status:**` is `ready-for-agent`, then `in-progress` and `done`. The pipeline script `.ai/bin/task` reads both lines.
+- This repo does not use `to-spec` or `triage`. If any other skill asks to publish, stop and ask the user instead of creating files.
 
 ## When a skill says "fetch the relevant ticket"
 

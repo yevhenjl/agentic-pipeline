@@ -9,12 +9,21 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
-    "grill-me": {
+    "domain-modeling": {
       "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
-      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "computedHash": "b78689833404148c769077355e12dbe5ad996a158a1e21e58ddf169e439d9d8c",
       "installMode": "copy",
       "ref": "v1.3.2",
-      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grill-with-docs": {
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "computedHash": "02e258f41d210f9b2e7cce9faf62b3c59e8fcebe5d2736369c3cd07d471324f8",
+      "installMode": "copy",
+      "ref": "v1.3.2",
+      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
@@ -27,12 +36,39 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "retro": {
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "computedHash": "e260aefb7b75b3548a3ee9883afbf8808e521f2e86feec92399617894f83b7c2",
+      "installMode": "copy",
+      "ref": "v1.3.2",
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "setup-matt-pocock-skills": {
       "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
       "computedHash": "9659e7025d4cf1c0a0b40ddff32ed4b8debb87a4b20d7a52ff89c506a638df69",
       "installMode": "copy",
       "ref": "v1.3.2",
       "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "to-tickets": {
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "computedHash": "17496514c92954f68eacdf2b1221e2ddb39fa231b83f03c70bc7d4422f704b2d",
+      "installMode": "copy",
+      "ref": "v1.3.2",
+      "skillPath": "skills/engineering/to-tickets/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "writing-for-agents": {
+      "commit": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
+      "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
+      "installMode": "copy",
+      "ref": "v1.3.2",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
       "source": "mattpocock/skills",
       "sourceType": "github"
     }

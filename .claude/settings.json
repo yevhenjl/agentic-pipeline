@@ -1,16 +1,33 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(.ai/bin/task *)",
+      "Bash(uv run *)",
+      "Bash(uv add *)",
+      "Bash(uv sync *)",
+      "Bash(npm test *)",
+      "Bash(npm run *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
     "deny": [
       "Read(./.ai/pilot/**)",
-      "Bash(git push:*)",
-      "Bash(git reset --hard:*)",
-      "Bash(git branch -D:*)"
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git branch -D *)"
     ],
     "ask": [
-      "Bash(git merge:*)",
-      "Bash(git rebase:*)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
       "Edit(./CLAUDE.md)",
       "Edit(./.ai/workflow.yaml)",
+      "Edit(./.ai/bin/**)",
+      "Edit(./.claude/**)",
       "Edit(./.specify/memory/constitution.md)"
     ]
   }

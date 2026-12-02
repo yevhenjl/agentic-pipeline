@@ -1,0 +1,30 @@
+---
+name: task-plan
+description: Pipeline stage "plan" for the current task (T2/T3) — checks the spec is approved, runs spec-kit plan, then breaks the work down (spec-kit tasks or to-tickets, per BREAKDOWN).
+disable-model-invocation: true
+argument-hint: "<technical direction, e.g. backend/ on FastAPI + uv, in-memory>"
+allowed-tools: Bash(.ai/bin/task *)
+---
+
+## Stage gate (already executed by the pipeline script)
+
+!`.ai/bin/task pre plan`
+
+## Your job
+
+Technical direction from the user: $ARGUMENTS
+
+1. Run the spec-kit **plan** workflow below for `FEATURE_DIR`. Where it refers to the user's input, use the technical direction above. `plan.md` must name the test seams (which pure functions / modules get tests first) and contain a "Scaling notes" section; infrastructure from that section is not built.
+2. Break the work down exactly one way, according to `BREAKDOWN`. Never produce both.
+   - `tasks`: run the spec-kit **tasks** workflow (and **analyze**, if it is included below). Each test task comes before the implementation task it covers.
+   - `tickets`: run the **to-tickets** workflow below on `spec.md` + `plan.md`, with these overrides for this repo:
+     - Write one file per ticket to `TICKETS_DIR/NN-<slug>.md` (not `.scratch/`), numbered from `01`, blockers first.
+     - Use the local ticket template. The `**Blocked by:**` line lists only two-digit ticket numbers (`**Blocked by:** 01, 03`) or `None`.
+     - The `**Status:**` line starts as `ready-for-agent`. The pipeline script reads both lines, so keep their exact format.
+     - Each ticket is a vertical slice that fits one fresh implementer session; merge tickets that are too small.
+     - Do the quiz step with the user before writing files.
+3. Do not commit and do not write code. Finish with the generated paths and anything the user must decide, then tell the user: review, then run `/task-implement`.
+
+## Workflow instructions
+
+!`.ai/bin/task inject-plan`
