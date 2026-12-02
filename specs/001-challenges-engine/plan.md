@@ -87,7 +87,7 @@ backend/
 ├── pyproject.toml               # uv project, ruff + pytest config
 ├── src/challenges/
 │   ├── __init__.py
-│   ├── config.py                # RULES constant, Settings (future tolerance, bucket params)
+│   ├── config.py                # RULES constant, Settings (future tolerance, bucket params; from env)
 │   ├── domain/
 │   │   ├── __init__.py
 │   │   ├── rules.py             # Rule, RuleKind, Window, parse_rules

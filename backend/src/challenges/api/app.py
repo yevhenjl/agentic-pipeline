@@ -1,7 +1,8 @@
 """FastAPI edge: identity, validation and time live here; domain logic stays in the engine."""
 
 import logging
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -88,13 +89,13 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-# Invalid RULES fail here, at import, i.e. at startup (FR-002).
-def _default_app() -> FastAPI:
-    settings = Settings()
+# Invalid RULES or settings fail here, at import, i.e. at startup (FR-002).
+def build_default_app(env: Mapping[str, str]) -> FastAPI:
+    settings = Settings.from_env(env)
     limiter = TokenBucketLimiter(
         settings.rate_limit_capacity, settings.rate_limit_refill_per_second
     )
     return create_app(ChallengeEngine(parse_rules(RULES)), limiter, _utc_now, settings)
 
 
-app = _default_app()
+app = build_default_app(os.environ)

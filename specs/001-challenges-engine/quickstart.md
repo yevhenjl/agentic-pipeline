@@ -22,6 +22,16 @@ cd backend
 uv run uvicorn challenges.api.app:app --reload
 ```
 
+Settings come from the environment; unset variables keep the defaults, and an invalid value stops startup with an error naming the variable:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CHALLENGES_FUTURE_TOLERANCE_SECONDS` | `300` | How far ahead of server time an event may be (FR-018), integer >= 0 |
+| `CHALLENGES_RATE_LIMIT_CAPACITY` | `100` | Token bucket capacity per caller (FR-019), integer >= 1 |
+| `CHALLENGES_RATE_LIMIT_REFILL_PER_SECOND` | `50` | Token refill rate per caller (FR-019), finite number > 0 |
+
+Example: `CHALLENGES_RATE_LIMIT_CAPACITY=5 uv run uvicorn challenges.api.app:app`.
+
 Submit a trade:
 
 ```bash
@@ -51,3 +61,4 @@ Expected: three rules, with `daily_10_trades` progress `"1"`. With `X-User-Id: u
 | US3 progress view | `tests/unit/test_engine_progress.py`, `tests/api/test_get_challenges.py` |
 | US4 validation, future, rate limit | `tests/api/test_post_events.py`, `tests/unit/test_rate_limiter.py` |
 | Invalid config | `tests/unit/test_rules.py` |
+| Settings from environment | `tests/unit/test_config.py` |
