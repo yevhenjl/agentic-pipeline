@@ -134,9 +134,9 @@ Not built. Recorded per constitution III.
 
 No constitution violations; nothing to justify.
 
-## Unresolved questions
+## Resolved questions
 
-1. Is R1 OK (`process` returns `ProcessResult{rewards, outcome}` instead of a bare `list[Reward]`)?
-2. Is R5 OK (non-`trade_closed` events still need all fields, including `pnl` and `volume`)?
-3. Is R7 OK (a future-dated event still consumes a rate-limit token, because the limiter runs first)?
-4. Is R12 OK (the user stub reads an `X-User-Id` header; a missing header → `401 {"code": "unauthenticated"}`, a code not listed in the spec)?
+1. R1 accepted: `process` returns `ProcessResult{rewards, outcome}`.
+2. R5 accepted: all fields required for every event type.
+3. R7 accepted: limiter runs before the future check.
+4. R12 accepted: `401 unauthenticated` added to the spec (FR-022, FR-027, US3 scenario 6).

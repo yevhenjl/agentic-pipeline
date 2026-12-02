@@ -65,6 +65,7 @@ A trader opens the Challenges mini app and sees, for every configured challenge,
 3. **Given** a trader who earned the streak achievement and later had a losing trade, **When** they request their progress, **Then** the streak rule still shows completed, and progress shows the current streak capped at the target.
 4. **Given** a trader with no events at all, **When** they request their progress, **Then** they receive every rule with zero progress (not an error).
 5. **Given** an authenticated trader A, **When** A requests the progress of trader B, **Then** the request is refused as forbidden.
+6. **Given** a request without an authenticated trader, **When** progress is requested, **Then** it is refused as unauthenticated.
 
 ---
 
@@ -95,6 +96,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 - Events arriving out of time order: streak is evaluated in arrival order [D8].
 - Unknown event type: ignored, logged, never fails [D4].
 - Same event ID, different content: no effect, warning logged [D14].
+- Progress request without an authenticated trader is refused as unauthenticated [plan R12].
 - Rejected events (invalid, future, rate-limited) are not remembered as seen [D17, D24].
 - Duplicate submissions still consume rate-limit allowance [D24].
 - Invalid rule configuration (unknown rule kind, missing window for a window rule, duplicate rule ID) prevents the service from starting [D12].
@@ -135,7 +137,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 **Progress view**
 
 - **FR-021**: The system MUST expose `GET /users/{id}/challenges` returning, for every configured rule, `rule_id`, `progress`, `target`, `completed` [task, D18].
-- **FR-022**: A trader MUST only be able to view their own progress; the identity comes from authentication, and a request for another trader MUST be refused with error code `forbidden` [D18].
+- **FR-022**: A trader MUST only be able to view their own progress; the identity comes from authentication, and a request for another trader MUST be refused with error code `forbidden`; a request without an authenticated trader MUST be refused with error code `unauthenticated` [D18, plan R12].
 - **FR-023**: For window rules, the view MUST show the window that contains the current time (today UTC, current ISO week); a window without events shows progress "0", not completed [D19].
 - **FR-024**: For the streak rule, the view MUST show progress as the current streak capped at the target, and completed once ever earned [D9].
 - **FR-025**: `progress` and `target` MUST be decimal strings for every rule [D20].
@@ -143,7 +145,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 
 **Errors and logging**
 
-- **FR-027**: Business-rule rejections MUST return a machine-readable body `{code, detail}` with codes `event_in_future` (bad request), `forbidden` (forbidden), `rate_limited` (too many requests); schema validation errors use the standard invalid-input response [D22].
+- **FR-027**: Business-rule rejections MUST return a machine-readable body `{code, detail}` with codes `event_in_future` (bad request), `unauthenticated` (unauthenticated), `forbidden` (forbidden), `rate_limited` (too many requests); schema validation errors use the standard invalid-input response [D22].
 - **FR-028**: Ignored event types and content-mismatch duplicates MUST be logged and MUST NOT cause failures [D4, D14].
 
 ### Key Entities
@@ -162,7 +164,7 @@ The trading system submits events to the engine over HTTP. Malformed events and 
 - **SC-001**: For any sequence of events, each trader receives at most one reward per window rule per window and at most one streak reward in total (0 duplicate rewards in tests).
 - **SC-002**: Redelivering any already-processed event any number of times changes no progress and grants no rewards (verified for duplicates with identical and with differing content).
 - **SC-003**: The four required scenarios pass: 10 trades → reward; 11th trade → no duplicate; repeated event → no effect; losing trade → streak reset.
-- **SC-004**: Every business rule (FR-001 – FR-028) and every rejection path (invalid input, future event, forbidden, rate-limited, invalid configuration) is covered by at least one automated test, including the boundaries listed in Edge Cases.
+- **SC-004**: Every business rule (FR-001 – FR-028) and every rejection path (invalid input, future event, unauthenticated, forbidden, rate-limited, invalid configuration) is covered by at least one automated test, including the boundaries listed in Edge Cases.
 - **SC-005**: All time-dependent behaviour (windows, future check, rate-limit refill) is verified with controlled time; no test waits on real time.
 - **SC-006**: No amount anywhere in inputs, state or outputs is represented as a binary floating-point number; a volume total of many fractional trades (e.g. 0.1 × 10) equals the exact expected value.
 
