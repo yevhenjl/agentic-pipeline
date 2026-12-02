@@ -54,3 +54,12 @@ def make_event() -> Callable[..., Any]:
         return TradeEvent(**fields)
 
     return _make
+
+
+@pytest.fixture
+def engine() -> Any:
+    from challenges.config import RULES
+    from challenges.domain.engine import ChallengeEngine
+    from challenges.domain.rules import parse_rules
+
+    return ChallengeEngine(parse_rules(RULES))
