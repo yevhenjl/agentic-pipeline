@@ -34,7 +34,7 @@ A backend service that awards challenge and achievement rewards from a stream of
 
 | Principle | How the plan complies | Status |
 |---|---|---|
-| I. Correct Money | `pnl`, `volume`, targets and progress are `Decimal`. The boundary accepts only JSON strings for `pnl` and `volume`, rejects non-finite values (`NaN`, `Infinity`); config targets reject `float`. Output is a string via `format(d, "f")`. No rounding anywhere (none is specified). | ✅ |
+| I. Correct Money | `pnl`, `volume`, targets and progress are `Decimal`. The boundary accepts only JSON strings for `pnl` and `volume`, accepts only plain decimals with ≤ 12 integer and ≤ 8 fractional digits, so window sums never exceed the 28-digit decimal context (research R13); config targets reject `float`. Output is a string via `format(d, "f")`. No rounding anywhere (none is specified). | ✅ |
 | II. Test-First on Agreed Seams | Seams listed below in "Test seams". Domain is pure: engine has no clock or I/O, limiter takes `now` as an argument. `tasks.md` must order tests before implementation. | ✅ |
 | III. Simplicity | In-memory dicts only; no repository abstraction; Postgres/Redis/Kafka only in "Scaling notes". | ✅ |
 | IV. Real-Time Discipline | Not applicable: no real-time feed in this feature. | N/A |

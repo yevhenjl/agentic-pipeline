@@ -22,9 +22,9 @@ Normalized, frozen domain event built from the validated `EventIn`.
 | `event_id` | `str` | non-empty |
 | `user_id` | `str` | non-empty |
 | `type` | `str` | non-empty; only `trade_closed` affects progress |
-| `pnl` | `Decimal` | finite; any sign |
-| `volume` | `Decimal` | finite; > 0 |
-| `ts` | `datetime` | aware, converted to UTC |
+| `pnl` | `Decimal` | any sign; ≤ 12 integer and ≤ 8 fractional digits (research R13) |
+| `volume` | `Decimal` | > 0; ≤ 12 integer and ≤ 8 fractional digits (research R13) |
+| `ts` | `datetime` | aware, converted to UTC; at the boundary only an ISO 8601 string with an offset (D16, research R4) |
 
 Equality of two `TradeEvent`s is the dedup "same content" check (research R2).
 

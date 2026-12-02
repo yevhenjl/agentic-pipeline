@@ -16,13 +16,15 @@ No `NEEDS CLARIFICATION` items in Technical Context: the stack is fixed by `CLAU
 
 ## R3. Strict decimal strings at the boundary
 
+> Superseded by R13 (bounded plain-decimal format); the JSON-string requirement still holds.
+
 - **Decision**: `pnl` and `volume` are `Annotated[Decimal, BeforeValidator(require_str)]`, where `require_str` rejects anything not a `str`; afterwards the value must be finite (`NaN`, `sNaN`, `Infinity` → 422). `volume > 0`.
 - **Rationale**: Pydantic lax mode accepts JSON numbers for `Decimal`, which would let floats in (D16). `Decimal("NaN")` parses, so a finiteness check is needed.
 - **Alternatives**: Pydantic strict mode on the whole model (also affects `ts` parsing and is less explicit).
 
 ## R4. Timestamp
 
-- **Decision**: `ts: AwareDatetime` (Pydantic), normalized to UTC in the domain `TradeEvent`.
+- **Decision**: `ts: AwareDatetime` (Pydantic) behind a `BeforeValidator` that accepts only a JSON string parsed with `datetime.fromisoformat` (unix timestamps as number or string → 422, convergence F2); normalized to UTC in the domain `TradeEvent`.
 - **Rationale**: D16 requires a timezone; UTC windows (D1).
 
 ## R5. Non-`trade_closed` events
