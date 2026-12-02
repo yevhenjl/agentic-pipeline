@@ -58,7 +58,7 @@ description: "Task list for the challenges and achievements engine"
 
 ### Tests for User Story 1 ⚠️ write first, see them fail
 
-- [ ] T010 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_count.py`:
+- [X] T010 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_count.py`:
   - 10 trades in one UTC day → exactly one `daily_10_trades` reward with `window_key="day:…"` and the 10th `event_id`;
   - the 11th trade gives no duplicate;
   - 10 trades the next day → a new reward;
@@ -66,14 +66,14 @@ description: "Task list for the challenges and achievements engine"
   - 9 trades today + 1 late event with yesterday's `ts` do not complete today; a late event completes yesterday's window if yesterday had 9 (FR-004, FR-005);
   - an event of type other than `trade_closed` changes nothing and returns `Outcome.IGNORED_TYPE` (FR-006);
   - rewards from several rules on one event are all returned.
-- [ ] T011 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_volume.py`:
+- [X] T011 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_volume.py`:
   - volume 49 000 + 1 000 in one ISO week → reward (exactly at target);
   - 49 999.99 → no reward;
   - no duplicate after the target is reached;
   - a new ISO week starts from zero;
   - Sunday 23:59:59 vs Monday 00:00 lands in different weeks;
   - fractional volumes `"0.1"` × 10 sum exactly to `Decimal("1.0")` (SC-006).
-- [ ] T012 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_streak.py`:
+- [X] T012 [P] [US1] Write failing tests in `backend/tests/unit/test_engine_streak.py`:
   - 3 profitable trades → reward with `window_key=None`;
   - a loss after 2 profits resets;
   - `pnl == 0` resets (FR-009);
@@ -83,8 +83,8 @@ description: "Task list for the challenges and achievements engine"
 
 ### Implementation for User Story 1
 
-- [ ] T013 [US1] Define `Reward`, `Outcome`, `ProcessResult`, `ChallengeProgress` (frozen dataclasses / enum) in `backend/src/challenges/domain/engine.py` per data-model.md "Engine outputs" (`Reward.window_key` is `None` for streak).
-- [ ] T014 [US1] Implement `ChallengeEngine.__init__(rules)` and `process(event)` in `backend/src/challenges/domain/engine.py` per data-model.md "Engine state" and "State transitions", steps 3–5:
+- [X] T013 [US1] Define `Reward`, `Outcome`, `ProcessResult`, `ChallengeProgress` (frozen dataclasses / enum) in `backend/src/challenges/domain/engine.py` per data-model.md "Engine outputs" (`Reward.window_key` is `None` for streak).
+- [X] T014 [US1] Implement `ChallengeEngine.__init__(rules)` and `process(event)` in `backend/src/challenges/domain/engine.py` per data-model.md "Engine state" and "State transitions", steps 3–5:
   - `_windows` keyed by `(user_id, rule_id, window_key)`;
   - `_streaks` keyed by `(user_id, rule_id)`;
   - rules applied in config order;
