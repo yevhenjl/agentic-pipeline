@@ -127,13 +127,13 @@ description: "Task list for the challenges and achievements engine"
 
 ### Tests for User Story 3 ⚠️ write first, see them fail
 
-- [ ] T017 [P] [US3] Write failing tests in `backend/tests/unit/test_engine_progress.py` for `ChallengeEngine.progress(user_id, now)` (FR-023, FR-024, FR-026):
+- [X] T017 [P] [US3] Write failing tests in `backend/tests/unit/test_engine_progress.py` for `ChallengeEngine.progress(user_id, now)` (FR-023, FR-024, FR-026):
   - an unknown user gets all rules at zero, not completed, in config order;
   - 4 trades today → `count` progress 4;
   - completed yesterday with no trades today → 0, not completed;
   - weekly volume reflects the current ISO week only;
   - streak progress is capped at target and stays completed after a later loss.
-- [ ] T018 [P] [US3] Write failing tests in `backend/tests/api/test_get_challenges.py` against contracts/http-api.md "GET /users/{id}/challenges":
+- [X] T018 [P] [US3] Write failing tests in `backend/tests/api/test_get_challenges.py` against contracts/http-api.md "GET /users/{id}/challenges":
   - 200 with one entry per rule;
   - `progress` and `target` are JSON strings (e.g. `"12000"`, `"50000"`, FR-025);
   - `X-User-Id` ≠ `{id}` → 403 `{"code": "forbidden"}`;
@@ -143,18 +143,18 @@ description: "Task list for the challenges and achievements engine"
 
 ### Implementation for User Story 3
 
-- [ ] T019 [US3] Implement `ChallengeEngine.progress(user_id, now) -> list[ChallengeProgress]` in `backend/src/challenges/domain/engine.py` per data-model.md "State transitions" → `progress`. Make T017 pass.
-- [ ] T020 [P] [US3] Implement auth stubs in `backend/src/challenges/api/deps.py` (research R12):
+- [X] T019 [US3] Implement `ChallengeEngine.progress(user_id, now) -> list[ChallengeProgress]` in `backend/src/challenges/domain/engine.py` per data-model.md "State transitions" → `progress`. Make T017 pass.
+- [X] T020 [P] [US3] Implement auth stubs in `backend/src/challenges/api/deps.py` (research R12):
   - `get_current_user` reads the `X-User-Id` header and raises `ApiError(401, "unauthenticated")` if it is missing;
   - `get_current_caller` returns `"trading-system"`.
-- [ ] T021 [P] [US3] Implement `ApiError(status, code, detail)`, `ErrorOut`, `ChallengeOut` in `backend/src/challenges/api/schemas.py`. `progress` and `target` are rendered as `str` via `format(d, "f")` (research R10, FR-025).
-- [ ] T022 [US3] Implement `create_app(engine, clock, settings)` in `backend/src/challenges/api/app.py`:
+- [X] T021 [P] [US3] Implement `ApiError(status, code, detail)`, `ErrorOut`, `ChallengeOut` in `backend/src/challenges/api/schemas.py`. `progress` and `target` are rendered as `str` via `format(d, "f")` (research R10, FR-025).
+- [X] T022 [US3] Implement `create_app(engine, clock, settings)` in `backend/src/challenges/api/app.py`:
   - an `ApiError` exception handler that returns `{code, detail}`, plus a `Retry-After` header when given;
   - `async def` route `GET /users/{user_id}/challenges` that returns 403 `forbidden` when the path id ≠ `get_current_user`, otherwise `engine.progress(user_id, clock())` mapped to `ChallengeOut`.
 
   Make T018 pass. The handler must have no `await` (plan → Request flow).
-- [ ] T023 [US3] Add an `app_client` fixture to `backend/tests/conftest.py` that builds `create_app` with a fresh engine, `FakeClock` and default `Settings`, and returns `(TestClient, engine, clock)`.
-- [ ] T024 [US3] Add a module-level default `app = create_app(ChallengeEngine(parse_rules(RULES)), lambda: datetime.now(UTC), Settings())` to `backend/src/challenges/api/app.py` for `uvicorn challenges.api.app:app` (quickstart.md). An invalid `RULES` fails at import, which is the fail-fast startup required by FR-002.
+- [X] T023 [US3] Add an `app_client` fixture to `backend/tests/conftest.py` that builds `create_app` with a fresh engine, `FakeClock` and default `Settings`, and returns `(TestClient, engine, clock)`.
+- [X] T024 [US3] Add a module-level default `app = create_app(ChallengeEngine(parse_rules(RULES)), lambda: datetime.now(UTC), Settings())` to `backend/src/challenges/api/app.py` for `uvicorn challenges.api.app:app` (quickstart.md). An invalid `RULES` fails at import, which is the fail-fast startup required by FR-002.
 
 **Checkpoint**: US3 green; a trader can see progress.
 

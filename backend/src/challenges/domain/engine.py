@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -80,6 +81,20 @@ class ChallengeEngine:
             reward for rule in self._rules if (reward := self._apply(rule, event)) is not None
         ]
         return ProcessResult(Outcome.PROCESSED, rewards)
+
+    def progress(self, user_id: str, now: datetime) -> list[ChallengeProgress]:
+        """Progress per rule; window rules report the window containing `now` (D19)."""
+        return [self._progress_for(rule, user_id, now) for rule in self._rules]
+
+    def _progress_for(self, rule: Rule, user_id: str, now: datetime) -> ChallengeProgress:
+        if rule.kind is RuleKind.PROFIT_STREAK:
+            streak = self._streaks.get((user_id, rule.id), _StreakProgress())
+            shown = min(Decimal(streak.current), rule.target)
+            return ChallengeProgress(rule.id, shown, rule.target, streak.rewarded)
+        assert rule.window is not None  # guaranteed by parse_rules for windowed kinds
+        key = window_key(now, rule.window)
+        window = self._windows.get((user_id, rule.id, key), _WindowProgress())
+        return ChallengeProgress(rule.id, window.value, rule.target, window.rewarded)
 
     def _apply(self, rule: Rule, event: TradeEvent) -> Reward | None:
         if rule.kind is RuleKind.PROFIT_STREAK:
