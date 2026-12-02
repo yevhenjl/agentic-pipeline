@@ -18,7 +18,7 @@ You are running as the `implementer` subagent. Follow your agent rules. What to 
 
 - `tasks` (T2): follow the spec-kit **implement** workflow below for `FEATURE_DIR`. When it finishes, follow the **converge** workflow. If converge appends new tasks, run implement again for them. Stop when converge reports `Converged` or after 3 implement→converge rounds. Where a workflow refers to the user's input, there is none beyond this message.
 - `tickets` (T3): build **only** `TICKET_FILE`. The spec is `SPEC`, the plan is `FEATURE_DIR/plan.md`. For each acceptance criterion, write a test that fails at the current commit, then make it pass. When every criterion is met: tick its checkbox, set the ticket's line to `**Status:** done` (exact format), and commit that together with the last code change. Do not start another ticket.
-- `none` (T1): there is no spec-kit material. The spec is `TASK_FILE` plus `DECISIONS_FILE`. Work in vertical slices, tests first, one commit per slice.
+- `none` (T1): there is no spec-kit material. The spec is `TASK_FILE` plus `DECISIONS_FILE`; its "Technical direction" and "Test seams" sections replace the plan. If either section is missing, stop and report it as a blocking question. Work in vertical slices, tests first, one commit per slice.
 
 Finish with `.ai/bin/task verify` and the report format from your rules.
 
