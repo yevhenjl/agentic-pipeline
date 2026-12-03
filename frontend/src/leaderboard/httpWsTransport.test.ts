@@ -4,19 +4,45 @@ import { createHttpWsTransport, type SocketLike } from './transport'
 
 class FakeSocket implements SocketLike {
   static instances: FakeSocket[] = []
-  onopen: (() => void) | null = null
-  onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: (() => void) | null = null
-  onerror: (() => void) | null = null
+  onopen: ((event: Event) => void) | null = null
+  onmessage: ((event: MessageEvent) => void) | null = null
+  onclose: ((event: CloseEvent) => void) | null = null
+  onerror: ((event: Event) => void) | null = null
   closeCalls = 0
+  readonly url: string
 
-  constructor(readonly url: string) {
+  constructor(url: string) {
+    this.url = url
     FakeSocket.instances.push(this)
+  }
+
+  open(): void {
+    this.onopen?.(new Event('open'))
+  }
+
+  receive(data: unknown): void {
+    this.onmessage?.(new MessageEvent('message', { data }))
+  }
+
+  fail(): void {
+    this.onerror?.(new Event('error'))
+  }
+
+  shut(): void {
+    this.onclose?.(new CloseEvent('close'))
   }
 
   close(): void {
     this.closeCalls += 1
   }
+}
+
+function spies() {
+  const onOpen = vi.fn<() => void>()
+  const onMessage = vi.fn<(raw: string) => void>()
+  const onClose = vi.fn<() => void>()
+  const handlers: FeedHandlers = { onOpen, onMessage, onClose }
+  return { handlers, onOpen, onMessage, onClose }
 }
 
 function setup(tournamentId = 'demo', userId = 'demo-user', protocol = 'http:') {
@@ -29,8 +55,8 @@ function setup(tournamentId = 'demo', userId = 'demo-user', protocol = 'http:') 
     fetch: fetchFn,
     location: { protocol, host: 'localhost:5173' },
   })
-  const handlers: FeedHandlers = { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() }
-  transport.subscribe(handlers)
+  const handlers = spies()
+  transport.subscribe(handlers.handlers)
   return { transport, handlers, fetchFn }
 }
 
@@ -65,10 +91,10 @@ describe('createHttpWsTransport: websocket', () => {
     const { transport, handlers } = setup()
     transport.connect()
     const socket = last()
-    socket.onopen?.()
-    socket.onmessage?.({ data: '{"a":1}' })
-    socket.onmessage?.({ data: new ArrayBuffer(2) })
-    socket.onclose?.()
+    socket.open()
+    socket.receive('{"a":1}')
+    socket.receive(new ArrayBuffer(2))
+    socket.shut()
     expect(handlers.onOpen).toHaveBeenCalledTimes(1)
     expect(handlers.onMessage).toHaveBeenCalledTimes(1)
     expect(handlers.onMessage).toHaveBeenCalledWith('{"a":1}')
@@ -79,8 +105,8 @@ describe('createHttpWsTransport: websocket', () => {
     const { transport, handlers } = setup()
     transport.connect()
     const socket = last()
-    socket.onerror?.()
-    socket.onclose?.()
+    socket.fail()
+    socket.shut()
     expect(handlers.onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -90,9 +116,9 @@ describe('createHttpWsTransport: websocket', () => {
     const socket = last()
     transport.close()
     expect(socket.closeCalls).toBe(1)
-    socket.onopen?.()
-    socket.onmessage?.({ data: 'x' })
-    socket.onclose?.()
+    socket.open()
+    socket.receive('x')
+    socket.shut()
     expect(handlers.onOpen).not.toHaveBeenCalled()
     expect(handlers.onMessage).not.toHaveBeenCalled()
     expect(handlers.onClose).not.toHaveBeenCalled()
@@ -108,19 +134,19 @@ describe('createHttpWsTransport: websocket', () => {
     expect(FakeSocket.instances).toHaveLength(2)
     transport.connect()
     expect(second.closeCalls).toBe(1)
-    first.onopen?.()
-    second.onmessage?.({ data: 'old' })
+    first.open()
+    second.receive('old')
     expect(handlers.onOpen).not.toHaveBeenCalled()
     expect(handlers.onMessage).not.toHaveBeenCalled()
   })
 
   it('does not notify an unsubscribed handler', () => {
     const { transport, handlers } = setup()
-    const other: FeedHandlers = { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() }
-    const unsubscribe = transport.subscribe(other)
+    const other = spies()
+    const unsubscribe = transport.subscribe(other.handlers)
     unsubscribe()
     transport.connect()
-    last().onopen?.()
+    last().open()
     expect(other.onOpen).not.toHaveBeenCalled()
     expect(handlers.onOpen).toHaveBeenCalledTimes(1)
   })
