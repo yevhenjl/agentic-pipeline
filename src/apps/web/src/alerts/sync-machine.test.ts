@@ -8,7 +8,7 @@ const ID7 = 'k3j9x0aa-7'
 function driver(random: number | number[] = 0.5) {
   let state = idleSyncState()
   const queue = Array.isArray(random) ? [...random] : null
-  const rng = () => (queue !== null ? (queue.shift() ?? 0.5) : (random as number))
+  const rng = () => (queue !== null ? (queue.shift() ?? 0.5) : typeof random === 'number' ? random : 0.5)
   let last: SyncCommand[] = []
   const all: SyncCommand[] = []
   return {
