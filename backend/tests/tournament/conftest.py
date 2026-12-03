@@ -11,6 +11,7 @@ from tournament_support import FakePrices, StepSleep, TournamentEnv
 from shared.rate_limiter import TokenBucketLimiter
 from tournament.api.app import create_app
 from tournament.api.auth import authenticate
+from tournament.domain.idempotency import IdempotencyStore
 from tournament.domain.ranking import LeaderboardBook
 
 
@@ -30,6 +31,7 @@ def make_env(clock: Any) -> Callable[..., TournamentEnv]:
             books=books,
             prices=prices,
             limiter=TokenBucketLimiter(capacity, refill),
+            idempotency=IdempotencyStore(),
             clock=clock,
             trade_ids=lambda: f"trade-{next(ids)}",
             authenticate=auth,

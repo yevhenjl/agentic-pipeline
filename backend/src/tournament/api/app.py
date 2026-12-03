@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import random
+import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
@@ -17,9 +18,17 @@ from fastapi.responses import JSONResponse
 from shared.rate_limiter import TokenBucketLimiter
 from tournament.api.auth import authenticate as default_authenticate
 from tournament.api.periodic import run_periodic
-from tournament.api.schemas import TOURNAMENT_ID_PATTERN, ApiError, ErrorOut, TradeIn, TradeOut
+from tournament.api.schemas import (
+    IDEMPOTENCY_KEY_PATTERN,
+    TOURNAMENT_ID_PATTERN,
+    ApiError,
+    ErrorOut,
+    TradeIn,
+    TradeOut,
+)
 from tournament.config import PRICE_TICK_S, START_PRICES, TOURNAMENTS, Settings
 from tournament.domain.decimals import format_decimal
+from tournament.domain.idempotency import Conflict, IdempotencyStore
 from tournament.domain.prices import PriceService, PriceWalk
 from tournament.domain.ranking import LeaderboardBook
 from tournament.domain.trading import SYMBOLS, Rejection, execute_trade
@@ -27,12 +36,14 @@ from tournament.domain.trading import SYMBOLS, Rejection, execute_trade
 Clock = Callable[[], datetime]
 Authenticate = Callable[[str | None], str]
 Sleep = Callable[[float], Awaitable[None]]
+_KEY = re.compile(IDEMPOTENCY_KEY_PATTERN)
 
 
 def create_app(
     books: Mapping[str, LeaderboardBook],
     prices: PriceService,
     limiter: TokenBucketLimiter,
+    idempotency: IdempotencyStore,
     clock: Clock,
     trade_ids: Callable[[], str],
     authenticate: Authenticate,
@@ -70,6 +81,7 @@ def create_app(
             401: {"model": ErrorOut},
             403: {"model": ErrorOut},
             404: {"model": ErrorOut},
+            409: {"model": ErrorOut},
             429: {"model": ErrorOut},
         },
     )
@@ -77,7 +89,8 @@ def create_app(
         tournament_id: Annotated[str, Path(pattern=TOURNAMENT_ID_PATTERN)],
         body: TradeIn,
         x_user_id: Annotated[str | None, Header()] = None,
-    ) -> TradeOut:
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
         user = authenticate(x_user_id)
         decision = limiter.acquire(user, clock())
         if not decision.allowed:
@@ -92,22 +105,38 @@ def create_app(
             raise ApiError(404, "tournament_not_found", "no such tournament")
         if body.user_id != user:
             raise ApiError(403, "forbidden", "cannot trade for another user")
+        if idempotency_key is None or not _KEY.fullmatch(idempotency_key):
+            raise ApiError(
+                400, "idempotency_key_required", "a valid Idempotency-Key header is required"
+            )
+        scope = (tournament_id, user)
+        fingerprint = (body.symbol, body.side, body.qty_decimal().normalize())
+        known = idempotency.lookup(scope, idempotency_key, fingerprint)
+        if isinstance(known, Conflict):
+            raise ApiError(409, "idempotency_conflict", "key already used for a different trade")
+        if known is not None:
+            return JSONResponse(status_code=known.status, content=known.body)
         price = prices.current(body.symbol) if body.symbol in SYMBOLS else None
         result = execute_trade(
             book.participants.get(user), body.symbol, body.side, body.qty_decimal(), price
         )
         if isinstance(result, Rejection):
-            raise ApiError(400, result.code, result.detail)
-        book.participants[user] = result.participant
-        return TradeOut(
-            trade_id=trade_ids(),
-            symbol=result.symbol,
-            side=result.side,
-            qty=format_decimal(result.qty),
-            price=format_decimal(result.price),
-            cash=format_decimal(result.cash),
-            position=format_decimal(result.position),
-        )
+            status = 400
+            content = ErrorOut(code=result.code, detail=result.detail).model_dump()
+        else:
+            book.participants[user] = result.participant
+            status = 201
+            content = TradeOut(
+                trade_id=trade_ids(),
+                symbol=result.symbol,
+                side=result.side,
+                qty=format_decimal(result.qty),
+                price=format_decimal(result.price),
+                cash=format_decimal(result.cash),
+                position=format_decimal(result.position),
+            ).model_dump()
+        idempotency.store(scope, idempotency_key, fingerprint, status, content)
+        return JSONResponse(status_code=status, content=content)
 
     return app
 
@@ -129,6 +158,7 @@ def build_default_app(env: Mapping[str, str]) -> FastAPI:
         limiter=TokenBucketLimiter(
             settings.rate_limit_capacity, settings.rate_limit_refill_per_second
         ),
+        idempotency=IdempotencyStore(),
         clock=_utc_now,
         trade_ids=_new_trade_id,
         authenticate=default_authenticate,

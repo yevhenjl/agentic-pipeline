@@ -10,7 +10,7 @@ def test_default_app_builds_with_an_empty_environment() -> None:
         response = client.post(
             "/tournaments/demo/trades",
             json={"user_id": "alice", "symbol": "BTCUSDT", "side": "buy", "qty": "0.05"},
-            headers={"X-User-Id": "alice"},
+            headers={"X-User-Id": "alice", "Idempotency-Key": "key-00000001"},
         )
     assert response.status_code == 201
     assert response.json()["price"] == "97000"
@@ -28,7 +28,7 @@ def test_default_app_uses_the_configured_rate_limit() -> None:
     )
     client = TestClient(app)
     payload = {"user_id": "alice", "symbol": "BTCUSDT", "side": "buy", "qty": "0.001"}
-    headers = {"X-User-Id": "alice"}
+    headers = {"X-User-Id": "alice", "Idempotency-Key": "key-00000001"}
     assert client.post("/tournaments/demo/trades", json=payload, headers=headers).status_code == 201
     assert client.post("/tournaments/demo/trades", json=payload, headers=headers).status_code == 429
 

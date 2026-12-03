@@ -10,6 +10,7 @@ from pydantic import BaseModel, StringConstraints, field_validator
 USER_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 TOURNAMENT_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{0,63}$"
 SYMBOL_PATTERN = r"^[A-Z0-9]{1,20}$"
+IDEMPOTENCY_KEY_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
 QTY_PATTERN = r"^(0|[1-9][0-9]*)(\.[0-9]{1,8})?$"
 
 UserId = Annotated[str, StringConstraints(strict=True, pattern=USER_ID_PATTERN)]

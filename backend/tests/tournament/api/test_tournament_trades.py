@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Callable
 from datetime import timedelta
@@ -10,6 +11,7 @@ import pytest
 from tournament_support import TournamentEnv
 
 ALICE = {"X-User-Id": "alice"}
+_keys = itertools.count(1)
 
 
 def body(**overrides: Any) -> dict[str, Any]:
@@ -24,10 +26,12 @@ def post(
     headers: dict[str, str] | None = None,
     tournament: str = "demo",
 ) -> Any:
+    # Every call is a new intent: it gets a fresh idempotency key (ADR-0002).
+    key = {"Idempotency-Key": f"key-{next(_keys):08d}"}
     return env.client.post(
         f"/tournaments/{tournament}/trades",
         json=body() if payload is None else payload,
-        headers=ALICE if headers is None else headers,
+        headers=key | (ALICE if headers is None else headers),
     )
 
 
@@ -304,7 +308,9 @@ def test_identity_is_read_only_through_the_auth_seam(
 ) -> None:
     env = make_env(auth=lambda raw: "bob")
     response = env.client.post(
-        "/tournaments/demo/trades", json=body(user_id="bob"), headers={"X-User-Id": "alice"}
+        "/tournaments/demo/trades",
+        json=body(user_id="bob"),
+        headers={"X-User-Id": "alice", "Idempotency-Key": "key-00000001"},
     )
     assert response.status_code == 201
     assert list(env.books["demo"].participants) == ["bob"]
