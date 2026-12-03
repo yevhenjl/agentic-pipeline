@@ -79,7 +79,7 @@ UI landmarks used by the tests (plan → "UI contract"): connection indicator `r
 
 1. Signed in as `$U` with one active alert; indicator `live`.
 2. `stop-backend`. **See** within 2 s: indicator `reconnecting`; the list still visible, dimmed.
-3. Wait 4 s; `start-backend`. **See** within 15 s: indicator `live`; the list equals the server's (empty after the restart: "No alerts yet"); no console errors.
+3. Wait 4 s; `start-backend`. **See** within 15 s: indicator `live`; the list equals the server's (empty after the restart: "No alerts yet"); no console errors other than the browser's own "Failed to load resource … 502/504" lines for `/api/alerts*` requests made while the API was down (the relay answers 502/504 by contract, FR-035; any other console error, including uncaught page errors, fails the scenario).
 
 ### T-004-QS11: Reconnect backs off and recovers after repeated failures
 
@@ -102,7 +102,7 @@ UI landmarks used by the tests (plan → "UI contract"): connection indicator `r
 
 1. Create five BTCUSDT crossing-up alerts via API at `97100`, `97200`, `97300`, `97400`, `97500`. Open `/alerts`, `live`.
 2. Inject tick BTCUSDT `97600`. **See** within 1 s: all five rows `triggered`; exactly 3 toasts and "+2 more".
-3. **See**: within 10 s no toasts remain.
+3. **See**: each toast stays 8 s from the moment it becomes visible, so after the first three expire (≈ 8 s) the two queued ones are shown and "+N more" is gone; within 18 s of the tick no toasts remain.
 
 ### T-004-QS15: Identity cannot be chosen by the browser
 
