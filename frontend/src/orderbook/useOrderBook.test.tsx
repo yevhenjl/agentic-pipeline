@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { parseDecimal } from './decimal'
+import { createMockFeed } from './mockFeed'
 import { DEFAULT_STEP } from './projection'
 import { realScheduler, type FeedHandlers, type FeedTransport } from './transport'
 import { useOrderBook, type Logger } from './useOrderBook'
@@ -347,5 +348,40 @@ describe('useOrderBook: cleanup', () => {
     hook.unmount()
     expect(vi.getTimerCount()).toBe(0)
     expect(transport.connectCalls).toBe(1)
+  })
+})
+
+describe('useOrderBook with the mock feed: pause stalls snapshots (D18)', () => {
+  it('keeps growing the reconnect backoff during a long pause and gets live again after resume', async () => {
+    const feed = createMockFeed({ scheduler: realScheduler, seed: 1 })
+    const connectTimes: number[] = []
+    const connect = feed.connect.bind(feed)
+    feed.connect = () => {
+      connectTimes.push(Date.now())
+      connect()
+    }
+    const warn = vi.fn<Logger['warn']>()
+    const hook = renderHook(() =>
+      useOrderBook({ transport: feed, scheduler: realScheduler, random: () => 0.5, logger: { warn } }),
+    )
+    await advance(1000)
+    expect(hook.result.current.view.status).toBe('live')
+
+    feed.pause()
+    const connectsBeforePause = connectTimes.length
+    await advance(60_000)
+    expect(hook.result.current.view.status).not.toBe('live')
+
+    const afterPause = connectTimes.slice(connectsBeforePause)
+    const gaps = afterPause.slice(1).map((time, i) => time - (afterPause[i] ?? 0))
+    expect(gaps.length).toBeGreaterThanOrEqual(4)
+    for (let i = 1; i < 4; i += 1) {
+      expect(gaps[i] ?? 0).toBeGreaterThan(gaps[i - 1] ?? 0) // attempt is never reset: 1 s, 2 s, 4 s, 8 s on top of the watchdog
+    }
+
+    feed.resume()
+    await advance(30_000)
+    expect(hook.result.current.view.status).toBe('live')
+    hook.unmount()
   })
 })

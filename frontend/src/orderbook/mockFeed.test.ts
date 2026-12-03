@@ -255,14 +255,31 @@ describe('mock feed: pause and kill (D18)', () => {
     expect(next).toBe(lastSeq + 21) // 20 lost in 1000 ms, then the first delivered one
   })
 
-  it('a snapshot requested during a pause carries the advanced seq', async () => {
+  it('a snapshot requested during a pause never resolves, even after resume', async () => {
     const p = probe()
     p.feed.connect()
     await vi.advanceTimersByTimeAsync(500)
     p.feed.pause()
-    await vi.advanceTimersByTimeAsync(1000)
-    const [snapshot] = parseAll([await snapshotOf(p.feed)])
-    expect(snapshot?.seq).toBe(1000 + 10 + 20)
+    let resolved = false
+    void p.feed.fetchSnapshot().then(() => {
+      resolved = true
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(resolved).toBe(false)
+    p.feed.resume()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(resolved).toBe(false)
+  })
+
+  it('a snapshot requested before a pause still resolves normally', async () => {
+    const p = probe()
+    p.feed.connect()
+    await vi.advanceTimersByTimeAsync(500)
+    const pending = p.feed.fetchSnapshot()
+    p.feed.pause()
+    await vi.advanceTimersByTimeAsync(300)
+    const [snapshot] = parseAll([await pending])
+    expect(snapshot?.seq).toBe(1000 + 10)
   })
 
   it('kill closes the connection exactly once and stops the stream', async () => {
