@@ -82,14 +82,16 @@ function retrySnapshot(state: SyncState, now: number, random: () => number, comm
   return requestSnapshot({ ...state, attempt: state.attempt + 1 }, now, delayMs, commands)
 }
 
+/** Forgets the applied book, its seq and the buffered deltas. */
+function discardBook(state: SyncState): SyncState {
+  return { ...state, book: null, lastSeq: null, buffer: [] }
+}
+
 /** Discards the book and the buffer and asks for a new snapshot right away (D8). */
 function resync(state: SyncState, now: number, reason: string, context: Record<string, unknown>): SyncResult {
   const discarded: SyncState = {
-    ...state,
+    ...discardBook(state),
     status: state.status === 'syncing' ? 'syncing' : 'resyncing',
-    book: null,
-    lastSeq: null,
-    buffer: [],
   }
   return requestSnapshot(discarded, now, 0, [log(reason, context)])
 }
@@ -98,11 +100,8 @@ function resync(state: SyncState, now: number, reason: string, context: Record<s
 function dropConnection(state: SyncState, random: () => number, commands: SyncCommand[]): SyncResult {
   return {
     state: {
-      ...state,
+      ...discardBook(state),
       status: 'reconnecting',
-      book: null,
-      lastSeq: null,
-      buffer: [],
       epoch: state.epoch + 1,
       attempt: state.attempt + 1,
       snapshotDeadline: null,
@@ -206,7 +205,7 @@ export function syncReducer(state: SyncState, event: SyncEvent, random: () => nu
       if (state.status !== 'connecting' && state.status !== 'reconnecting') {
         return { state, commands: [] }
       }
-      const opened: SyncState = { ...state, status: 'syncing', lastMessageAt: event.now, book: null, lastSeq: null, buffer: [] }
+      const opened: SyncState = { ...discardBook(state), status: 'syncing', lastMessageAt: event.now }
       return requestSnapshot(opened, event.now, 0, [])
     }
     case 'message':
