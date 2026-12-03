@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Missing or malformed key (`^[A-Za-z0-9_-]{8,64}$`, boundaries 7/8/64/65 chars) → 400 `idempotency_key_required`, checked after the 403 step.
 - [ ] Same key + equivalent normalised body (`"0.10"` vs `"0.1"`) → identical status and body as the first response (same `trade_id`); cash and position changed once.
