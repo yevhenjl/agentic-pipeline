@@ -120,6 +120,11 @@ UI landmarks used by the tests (plan → "UI contract"): connection indicator `r
 1. Create via API for `$U`: SOLUSDT crossing up `123456789012.12345678` with a 140-character note, BTCUSDT crossing up `100000.5` with note `take profit`, and one triggered alert (crossing up `100000`, then tick `100000.12`).
 2. Open `/alerts` at a 375 px wide viewport. **See**: `document.documentElement.scrollWidth <= window.innerWidth`; every row's symbol, level, status and the Cancel button are visible without scrolling sideways.
 
+### T-004-QS19: Medium and wide windows keep values whole
+
+1. Same data as QS18. Open `/alerts` at 700 px and at 1280 px wide viewports.
+2. **See** at both widths: no horizontal scrolling; in every row the symbol, level, status, created time, triggered price, triggered time and the Cancel button each occupy a single line (not broken inside a word), and each column header is not broken inside a word; the long note wraps.
+
 ### T-004-QS16: Look and feel [manual]
 
 1. Desktop and 375 px wide: the form, current price, indicator and list fit without horizontal scrolling; ↑/↓ readable; triggered rows distinguishable from active and cancelled.
