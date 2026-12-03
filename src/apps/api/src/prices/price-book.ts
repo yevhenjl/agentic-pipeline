@@ -1,4 +1,4 @@
-import type { AlertSymbol, PriceTick } from '@alerts/contracts'
+import { SYMBOLS, parseScaled, type AlertSymbol, type PriceTick } from '@alerts/contracts'
 
 export interface LastPrice {
   readonly lastPrice: string
@@ -14,11 +14,23 @@ export const START_PRICES: Readonly<Record<AlertSymbol, string>> = {
 
 /** Latest price per symbol (data-model.md#Price tick). */
 export class PriceBook {
-  constructor(_start: Readonly<Partial<Record<AlertSymbol, string>>> = START_PRICES) {}
+  private readonly prices = new Map<AlertSymbol, LastPrice>()
 
-  last(_symbol: AlertSymbol): LastPrice | undefined {
-    return undefined
+  constructor(start: Readonly<Partial<Record<AlertSymbol, string>>> = START_PRICES) {
+    for (const symbol of SYMBOLS) {
+      const price = start[symbol]
+      if (price !== undefined) {
+        this.prices.set(symbol, { lastPrice: price, lastPriceScaled: parseScaled(price), lastTs: null })
+      }
+    }
   }
 
-  apply(_tick: PriceTick): void {}
+  last(symbol: AlertSymbol): LastPrice | undefined {
+    return this.prices.get(symbol)
+  }
+
+  /** Records an already validated tick: the price string is kept unchanged. */
+  apply(tick: PriceTick): void {
+    this.prices.set(tick.symbol, { lastPrice: tick.price, lastPriceScaled: parseScaled(tick.price), lastTs: tick.ts })
+  }
 }
