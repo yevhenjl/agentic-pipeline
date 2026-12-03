@@ -134,10 +134,15 @@ describe('manual mode', () => {
     const res = await postTick(base, { symbol: 'XRPUSDT', price: '0', ts: 'yesterday' })
     expect(res.status).toBe(422)
     expect(res.headers.get('content-type')).toContain('application/json')
-    const body = (await res.json()) as { code: string; detail: string; issues: { path: string; message: string }[] }
-    expect(body.code).toBe('validation_failed')
-    expect(typeof body.detail).toBe('string')
-    expect(body.issues.map((i) => i.path).sort()).toEqual(['price', 'symbol', 'ts'])
+    expect(await res.json()).toEqual({
+      code: 'validation_failed',
+      detail: expect.any(String),
+      issues: [
+        { path: 'symbol', message: expect.any(String) },
+        { path: 'price', message: expect.any(String) },
+        { path: 'ts', message: expect.any(String) },
+      ],
+    })
     expect(book.last('BTCUSDT')?.lastTs).toBeNull()
   })
 
@@ -145,9 +150,11 @@ describe('manual mode', () => {
     const { base } = await start('manual')
     const res = await postTick(base, '{not json')
     expect(res.status).toBe(422)
-    const body = (await res.json()) as { code: string; issues: { path: string }[] }
-    expect(body.code).toBe('validation_failed')
-    expect(body.issues.map((i) => i.path)).toEqual([''])
+    expect(await res.json()).toEqual({
+      code: 'validation_failed',
+      detail: expect.any(String),
+      issues: [{ path: '', message: expect.any(String) }],
+    })
   })
 
   test('a tick whose ts is equal to or earlier than the previous one answers 409 stale_tick and is not applied', async () => {
@@ -155,7 +162,7 @@ describe('manual mode', () => {
     await postTick(base, { symbol: 'BTCUSDT', price: '97100', ts: '2026-12-03T10:00:01.000Z' })
     const equal = await postTick(base, { symbol: 'BTCUSDT', price: '1', ts: '2026-12-03T10:00:01.000Z' })
     expect(equal.status).toBe(409)
-    expect(((await equal.json()) as { code: string }).code).toBe('stale_tick')
+    expect(await equal.json()).toEqual({ code: 'stale_tick', detail: expect.any(String) })
     const earlier = await postTick(base, { symbol: 'BTCUSDT', price: '2', ts: '2026-12-03T10:00:00.999Z' })
     expect(earlier.status).toBe(409)
     expect(book.last('BTCUSDT')?.lastPrice).toBe('97100')

@@ -6,13 +6,13 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `PriceWalk`: start prices 97000 / 3500 / 180; each step within ±0.05 %, rounded to 0.01 half-to-even (test the x.xx5 cases both ways), bigint only; same seed → same sequence; BTC first step moves at most 48.50.
-- [ ] `validateTick`: unknown symbol, price `"0"`, `"1e5"`, number, bad `ts`, `ts` equal to or earlier than the previous tick of the symbol → dropped with a logged reason; first tick of a symbol accepted with any valid `ts`.
-- [ ] Random mode: an injected scheduler drives 3 ticks per 100 ms; `POST /__test/ticks` → 404.
-- [ ] Manual mode: no ticks unless injected; `POST /__test/ticks` → 204 applied, 422 invalid body, 409 `stale_tick` for a non-increasing `ts`; it needs no identity.
-- [ ] `TriggerIndex.processTick`: crossing up triggers at price ≥ level (touch included), crossing down at ≤ level; a jump over several levels triggers all of them; result ordered by `createdAt` then `id`; cancelled entries are skipped lazily and never returned; an alert is returned at most once.
-- [ ] Complexity: with 10 000 active alerts per side, a tick that triggers nothing does O(1) comparisons, and one that triggers k does ≤ c·(log n + k) comparisons, counted via the heap's comparison counter (not wall time); insert is O(log n).
-- [ ] Ticker stops on application shutdown.
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] `PriceWalk`: start prices 97000 / 3500 / 180; each step within ±0.05 %, rounded to 0.01 half-to-even (test the x.xx5 cases both ways), bigint only; same seed → same sequence; BTC first step moves at most 48.50.
+- [x] `validateTick`: unknown symbol, price `"0"`, `"1e5"`, number, bad `ts`, `ts` equal to or earlier than the previous tick of the symbol → dropped with a logged reason; first tick of a symbol accepted with any valid `ts`.
+- [x] Random mode: an injected scheduler drives 3 ticks per 100 ms; `POST /__test/ticks` → 404.
+- [x] Manual mode: no ticks unless injected; `POST /__test/ticks` → 204 applied, 422 invalid body, 409 `stale_tick` for a non-increasing `ts`; it needs no identity.
+- [x] `TriggerIndex.processTick`: crossing up triggers at price ≥ level (touch included), crossing down at ≤ level; a jump over several levels triggers all of them; result ordered by `createdAt` then `id`; cancelled entries are skipped lazily and never returned; an alert is returned at most once.
+- [x] Complexity: with 10 000 active alerts per side, a tick that triggers nothing does O(1) comparisons, and one that triggers k does ≤ c·(log n + k) comparisons, counted via the heap's comparison counter (not wall time); insert is O(log n).
+- [x] Ticker stops on application shutdown.
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.
