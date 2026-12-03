@@ -7,9 +7,10 @@ import { defaultDeps, type AppDeps } from './common/deps'
 import { ErrorFilter } from './common/error.filter'
 import type { PriceMode } from './config'
 import { PricesModule } from './prices/prices.module'
+import { StreamModule } from './stream/stream.module'
 
 /** Feature modules. Ticket 02 adds `AlertsModule`, ticket 03 adds `PricesModule`. */
-const MODULES: Type<unknown>[] = [AlertsModule]
+const MODULES: Type<unknown>[] = [AlertsModule, StreamModule]
 
 export interface BuildAppOptions {
   /** `random` (default): generated ticks, no test endpoint. `manual`: no generated ticks, `POST /__test/ticks` exists. */
