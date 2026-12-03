@@ -1,7 +1,7 @@
 # T-004: Ценовые алерты (fullstack на TypeScript)
 
 Tier: T3
-Status: in-progress
+Status: review
 Spec: specs/003-price-alerts/spec.md
 Branch: T-004-price-alerts
 Breakdown: tickets
