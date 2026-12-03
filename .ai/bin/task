@@ -160,11 +160,14 @@ cmd_start() { # из main: task start T-001
   [ -z "$(git status --porcelain)" ] || die "в main есть незакоммиченные изменения"
   local tf br wt; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
   [ -n "$br" ] || die "в $tf пустая строка Branch:"
+  if [ "$(git config --get core.hooksPath || true)" != ".githooks" ]; then
+    git config core.hooksPath .githooks && ok "включил git-хуки репозитория: core.hooksPath = .githooks (локальная настройка клона)"
+  fi
   wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
   if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
   ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
   ok "worktree $wt, ветка $br, Status: grilling"
-  echo "Дальше:  cd \"$wt\" && claude   →   /grill-with-docs $tf"
+  echo "Дальше:  cd \"$wt\" && (cd frontend && npm ci) && claude   →   /grill-with-docs $tf"
 }
 
 cmd_pre() {

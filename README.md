@@ -65,6 +65,8 @@ cd ../trading-lab-T-001 && claude
 
 `/clear` после этапов 1, 2 и 4, если `/context` показывает больше половины. Состояние живёт в файлах и коммитах, поэтому после `/clear` ничего не теряется.
 
+Git-хуки репозитория лежат в `.githooks/` (`commit-msg` гоняет lint, tsc и ruff по staged-коду). Это локальная настройка клона: `.ai/bin/task start` включает её сам, в свежем клоне можно сразу `git config core.hooksPath .githooks`.
+
 Полезное в терминале: `.ai/bin/task status` (статусы всех задач), `.ai/bin/task verify`, `.ai/bin/task force-status <статус>` (ручной обход ворот, с коммитом; отмечай в журнале).
 
 После `/task-done` заполни строку сводки: `.ai/bin/pilot-log T-001 --end 23:55 --recall 5/6 --findings "S 7 (1) / Sp 8 (5)"`. Из git скрипт берёт время, force-status и поправки спеки, из транскриптов в `~/.claude/projects` — твои ходы; остальное — флагами (`--help`). Сначала можно `--dry-run`. Коммит за тобой.

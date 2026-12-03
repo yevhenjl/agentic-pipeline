@@ -6,7 +6,7 @@ set -uo pipefail
 
 subject="$(head -n1 "$1")"
 case "$subject" in
-  test\(*|Merge*|fixup!*|squash!*) exit 0 ;;
+  test\(*|Merge*|merge\(*|fixup!*|squash!*) exit 0 ;;  # merge(T-xxx): from task done
 esac
 
 root="$(git rev-parse --show-toplevel)"
@@ -23,6 +23,10 @@ run() { # dir, label, command...
 }
 
 if grep -q '^frontend/' <<<"$staged"; then
+  if [ ! -d "$root/frontend/node_modules" ]; then
+    echo "⛔ commit-msg: нет frontend/node_modules — выполни (cd frontend && npm ci) в этой папке" >&2
+    exit 1
+  fi
   run frontend "lint" npm run lint --silent
   run frontend "tsc" npx tsc -b
 fi
