@@ -541,6 +541,7 @@ cmd_pre() {
         commit_all "chore($ID): leftovers before review" || true
       fi
       set_field "$TF" Status review; commit_paths "chore($ID): status review" "$TF" || true
+      ! spec_main_behind || echo "⚠️ T3: спека в main отстаёт от ветки (поправки после approve) — перед /task-done: .ai/bin/task amend-main"
       echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "FIXED_POINT: main"; echo "SPEC_REF: $(spec_ref)"
       echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
       cat /tmp/task-verify.$$; rm -f /tmp/task-verify.$$
@@ -760,10 +761,31 @@ cmd_approve() {
   echo "Дальше: /task-plan <технические указания>"
 }
 
+spec_files() { echo "$(feature_dir)/spec.md" "$DEC"; }
+spec_main_behind() { # T3: спека и decisions в main отличаются от ветки задачи
+  [ "$TIER" = "T3" ] && [ -n "$(get_field "$TF" Spec)" ] || return 1
+  ! git diff --quiet main HEAD -- $(spec_files)
+}
+
+cmd_amend_main() { # T3: поправки спеки после approve → main одним коммитом (merge ветки с кодом нельзя)
+  load; in_task_worktree
+  [ "$TIER" = "T3" ] || die "amend-main — только для T3 (спека живёт в main до кода)"
+  require_status "$TF" spec-approved planning in-progress review
+  [ -z "$(git status --porcelain -- $(spec_files))" ] || die "сначала закоммить поправку: docs($ID): amend spec — …"
+  local mw sha; mw="$(main_worktree)"; sha="$(git rev-parse HEAD)"
+  [ "$(git -C "$mw" branch --show-current)" = "main" ] || die "основная папка $mw не на main"
+  [ -z "$(git -C "$mw" status --porcelain)" ] || die "в $mw есть незакоммиченные изменения"
+  spec_main_behind || { ok "спека в main уже совпадает с веткой"; return 0; }
+  git -C "$mw" checkout "$sha" -- $(spec_files)
+  git -C "$mw" commit -q -m "spec($ID): merge spec amendments into main" -m "spec.md and decisions as of $(git rev-parse --short HEAD) on $(git branch --show-current); code stays on the task branch."
+  ok "поправки спеки в main: $(git -C "$mw" log -1 --format='%h %s')"
+}
+
 cmd_done() {
   load
   require_status "$TF" review
   in_task_worktree; assert_no_runs
+  ! spec_main_behind || die "T3: спека в main отстаёт от ветки (поправки после approve) — .ai/bin/task amend-main"
   grep -q "^### Retro $ID" .ai/pilot-log.md || die "нет блока '### Retro $ID' в .ai/pilot-log.md — запусти /task-retro"
   commit_paths "docs($ID): retro" .ai/pilot-log.md || true
   verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
@@ -819,6 +841,7 @@ case "${1:-}" in
   here)    shift; cmd_here "$@" ;;
   release) cmd_release ;;
   reopen)  shift; cmd_reopen "$@" ;;
+  amend-main) cmd_amend_main ;;
   waves)   load; tickets_report ;;
   serve)   shift; cmd_serve "$@" ;;
   e2e)     shift; run_e2e "$@" ;;
@@ -841,7 +864,9 @@ case "${1:-}" in
   waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL
   serve [stop|status|stop-backend|start-backend|restart-backend]
                    поднять приложение по .ai/serve.env (посмотреть руками или для проверки)
-  e2e              e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart
+  e2e [smoke]      e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart;
+                   smoke — только e2e/tests/smoke.spec.ts (его гоняет land)
+  amend-main       T3: поправки spec.md и decisions после approve → main одним коммитом
   drop NN [--force]  освободить тикет без land (удалит его worktree и ветку)
   reopen NN        вернуть в очередь тикет, застрявший in-progress в worktree задачи
 Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief,
