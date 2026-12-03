@@ -1,7 +1,7 @@
 # T-002: Order book в реальном времени (frontend)
 
 Tier: T1
-Status: grilling
+Status: in-progress
 Spec:
 Branch: T-002-order-book
 Pilot order: 2 (лёгкий путь T1: без spec-kit, спека = эта задача + decisions)
