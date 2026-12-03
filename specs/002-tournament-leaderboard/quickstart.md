@@ -11,16 +11,43 @@ Validation guide. Contracts: [http-api.md](./contracts/http-api.md), [ws-feed.md
 ## Run end to end
 
 ```bash
-cd backend && TOURNAMENT_SEED_DEMO=1 uv run uvicorn tournament.api.app:app --port 8000
-cd frontend && npm run dev   # Vite proxies /api (HTTP + WS) to :8000
+.ai/bin/task serve           # recipe in .ai/serve.env: backend with TOURNAMENT_SEED_DEMO=1, Vite proxies /api (HTTP + WS)
+.ai/bin/task e2e             # Playwright tests for every scenario below without [manual]
 ```
 
-Open the dev URL. Expected:
+Scenarios are the contract of `.ai/bin/task e2e` and the browser check in `/task-review`.
+Each one without `[manual]` has an e2e test with its ID in the title.
 
-1. Status goes `connecting` → `syncing` → `live`; the table "Leaderboard" shows 20 bots with `+x.xx%` / `-x.xx%`.
-2. Within ~10 s rows show ▲ / ▼ and values change (SC-009).
-3. `demo-user` (`-0.50%`) is either highlighted inside the top or pinned under the separator, and switches over time.
-4. Stop the backend: status `reconnecting`, table stays dimmed. Restart it: status returns to `live` within the backoff delay (≤ 12 s).
+### T-003-QS1: First load reaches live
+
+Open the app as `demo-user` on the seeded demo. The status goes `connecting` → `syncing` → `live`;
+the table "Leaderboard" shows 20 rows, each PnL reads `+x.xx%`, `-x.xx%` or `0.00%` [US6-2, D29].
+
+### T-003-QS2: Live data moves
+
+Keep the page open. Within ~10 s at least one PnL value changes and ▲ / ▼ appear in some rows [SC-009, US5-5].
+
+### T-003-QS3: Current user is highlighted or pinned
+
+`demo-user` (`-0.50%` at start) is either a highlighted row inside the top 20, or a highlighted row
+pinned under the separator with its rank (> 20); never both at once [US5-1, US5-2, D29].
+
+### T-003-QS4: Recovery after an outage longer than the first retry
+
+From `live`, stop the backend (`.ai/bin/task serve stop-backend`). The status becomes `reconnecting`, the last
+table stays visible and dimmed. Keep the backend down for at least 3 s, so several reconnect attempts fail
+(delays ~500, 1000, 2000 ms …). Start it (`.ai/bin/task serve start-backend`): the status returns to `live`
+within 12 s and the table is no longer dimmed, with fresh data [US5-8, US5-9, US5-10, D25].
+
+### T-003-QS5: Empty tournament [manual]
+
+Start the backend without `TOURNAMENT_SEED_DEMO`. The view shows "No participants yet" and
+"You have not traded in this tournament yet"; status `live`; no console errors [US5-3, US6-3].
+
+### T-003-QS6: Narrow window and clean console [manual]
+
+At ~375 px width the leaderboard stays readable (no overlapping columns, status visible); during QS1–QS4 the
+console has no errors except expected failed requests while the backend is down [NFR].
 
 ## Manual API probes
 
