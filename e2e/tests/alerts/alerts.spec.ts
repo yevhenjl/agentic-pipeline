@@ -1,4 +1,5 @@
 import { apiURL, appPath, backend, expect, test } from '../../support/app'
+import type { Locator } from '@playwright/test'
 import {
   blockStream,
   cells,
@@ -451,4 +452,72 @@ test('T-004-QS18: the page fits 375 px with data', async ({ page }) => {
   }
   // The longest level is shown whole (it may wrap, never be cut).
   await expect(ui.rows.filter({ hasText: '123456789012.12345678' })).toHaveCount(1)
+})
+
+/**
+ * The words of `scope` that the browser split across lines. A Range over one word has one client rect per line it
+ * occupies, so more than one distinct `top` means the word broke inside itself. Breaking between words is allowed
+ * (a header such as "Triggered price" may wrap), which is what FR-045 asks: no break inside a word.
+ */
+async function brokenWords(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const broken: string[] = []
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      const text = node.textContent ?? ''
+      for (const match of text.matchAll(/\S+/g)) {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const tops = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        if (tops.size > 1) broken.push(match[0])
+      }
+    }
+    return broken
+  })
+}
+
+test('T-004-QS19: medium and wide windows keep values whole', async ({ page }) => {
+  const ui = view(page)
+  const uid = freshUser()
+  await createAlert(uid, { symbol: 'SOLUSDT', level: '123456789012.12345678', note: 'x'.repeat(140) })
+  await createAlert(uid, { level: '100000.5', note: 'take profit' })
+  await createAlert(uid, { level: '100000' })
+  await injectTick('BTCUSDT', '100000.12')
+
+  await page.setViewportSize({ width: 700, height: 800 })
+  await openLive(page, uid, appPath)
+  await expect(ui.rows).toHaveCount(3)
+  await expect(ui.rows.filter({ hasText: 'triggered' })).toHaveCount(1, { timeout: 2_000 })
+
+  // 375 px (cards) and 1440 px are checked as well: the rule holds at any width.
+  for (const width of [700, 1280, 375, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }))
+    expect(scrollWidth, `no horizontal scroll at ${width} px`).toBeLessThanOrEqual(innerWidth)
+
+    for (const index of [0, 1, 2]) {
+      const row = cells(ui.rows.nth(index))
+      // Everything but the note (which wraps anywhere): symbol, condition, level, status (with its Cancel button),
+      // created time, triggered price, triggered time.
+      const values = {
+        symbol: row.symbol,
+        condition: row.condition,
+        level: row.level,
+        status: row.status,
+        created: row.created,
+        triggeredPrice: row.triggeredPrice,
+        triggeredAt: row.triggeredAt,
+      }
+      for (const [name, target] of Object.entries(values)) {
+        expect(await brokenWords(target), `${name} of row ${index} at ${width} px`).toEqual([])
+      }
+    }
+    expect(await brokenWords(ui.table.locator('thead')), `headers at ${width} px`).toEqual([])
+  }
+  // The triggered row really has the values the check above is about.
+  await expect(cells(ui.rows.filter({ hasText: 'triggered' }).first()).triggeredPrice).toHaveText('100000.12')
 })
