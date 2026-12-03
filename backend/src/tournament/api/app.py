@@ -1,0 +1,138 @@
+"""FastAPI edge of the tournament app: validation, identity, rate limit and timers (plan)."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import random
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import FastAPI, Header, Path, Request
+from fastapi.responses import JSONResponse
+
+from shared.rate_limiter import TokenBucketLimiter
+from tournament.api.auth import authenticate as default_authenticate
+from tournament.api.periodic import run_periodic
+from tournament.api.schemas import TOURNAMENT_ID_PATTERN, ApiError, ErrorOut, TradeIn, TradeOut
+from tournament.config import PRICE_TICK_S, START_PRICES, TOURNAMENTS, Settings
+from tournament.domain.decimals import format_decimal
+from tournament.domain.prices import PriceService, PriceWalk
+from tournament.domain.ranking import LeaderboardBook
+from tournament.domain.trading import SYMBOLS, Rejection, execute_trade
+
+Clock = Callable[[], datetime]
+Authenticate = Callable[[str | None], str]
+Sleep = Callable[[float], Awaitable[None]]
+
+
+def create_app(
+    books: Mapping[str, LeaderboardBook],
+    prices: PriceService,
+    limiter: TokenBucketLimiter,
+    clock: Clock,
+    trade_ids: Callable[[], str],
+    authenticate: Authenticate,
+    sleep: Sleep = asyncio.sleep,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        async def tick_prices() -> None:
+            prices.tick()
+
+        task = asyncio.create_task(run_periodic(PRICE_TICK_S, tick_prices, sleep))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title="Tournament leaderboard", lifespan=lifespan)
+
+    @app.exception_handler(ApiError)
+    async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
+        body = ErrorOut(code=exc.code, detail=exc.detail).model_dump()
+        return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
+
+    # No `await` between reading and writing participants, so trades are serialized on the
+    # event loop (plan: Request flow, A1). The identity header is read raw so that schema
+    # validation (422) runs before authentication (FR-011, research R1).
+    @app.post(
+        "/tournaments/{tournament_id}/trades",
+        status_code=201,
+        response_model=TradeOut,
+        responses={
+            400: {"model": ErrorOut},
+            401: {"model": ErrorOut},
+            403: {"model": ErrorOut},
+            404: {"model": ErrorOut},
+            429: {"model": ErrorOut},
+        },
+    )
+    async def post_trade(
+        tournament_id: Annotated[str, Path(pattern=TOURNAMENT_ID_PATTERN)],
+        body: TradeIn,
+        x_user_id: Annotated[str | None, Header()] = None,
+    ) -> TradeOut:
+        user = authenticate(x_user_id)
+        decision = limiter.acquire(user, clock())
+        if not decision.allowed:
+            raise ApiError(
+                429,
+                "rate_limited",
+                "too many trade submissions",
+                headers={"Retry-After": str(decision.retry_after_seconds)},
+            )
+        book = books.get(tournament_id)
+        if book is None:
+            raise ApiError(404, "tournament_not_found", "no such tournament")
+        if body.user_id != user:
+            raise ApiError(403, "forbidden", "cannot trade for another user")
+        price = prices.current(body.symbol) if body.symbol in SYMBOLS else None
+        result = execute_trade(
+            book.participants.get(user), body.symbol, body.side, body.qty_decimal(), price
+        )
+        if isinstance(result, Rejection):
+            raise ApiError(400, result.code, result.detail)
+        book.participants[user] = result.participant
+        return TradeOut(
+            trade_id=trade_ids(),
+            symbol=result.symbol,
+            side=result.side,
+            qty=format_decimal(result.qty),
+            price=format_decimal(result.price),
+            cash=format_decimal(result.cash),
+            position=format_decimal(result.position),
+        )
+
+    return app
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _new_trade_id() -> str:
+    return str(uuid.uuid4())
+
+
+# Invalid settings fail here, at import, i.e. at startup (FR-003).
+def build_default_app(env: Mapping[str, str]) -> FastAPI:
+    settings = Settings.from_env(env)
+    return create_app(
+        books={tournament_id: LeaderboardBook(tournament_id) for tournament_id in TOURNAMENTS},
+        prices=PriceWalk(START_PRICES, random.Random()),
+        limiter=TokenBucketLimiter(
+            settings.rate_limit_capacity, settings.rate_limit_refill_per_second
+        ),
+        clock=_utc_now,
+        trade_ids=_new_trade_id,
+        authenticate=default_authenticate,
+    )
+
+
+app = build_default_app(os.environ)
