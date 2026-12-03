@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeTransport } from './fakeTransport'
 import type { Entry, Leaderboard } from './messages'
 import { useLeaderboard, type Logger } from './useLeaderboard'
@@ -20,7 +20,7 @@ function setup() {
   const renders = { count: 0 }
   const hook = renderHook(() => {
     renders.count += 1
-    return useLeaderboard({ transport, logger })
+    return useLeaderboard({ transport, logger, random: () => 0.5 })
   })
   return { transport, warn, renders, hook }
 }
@@ -153,5 +153,192 @@ describe('useLeaderboard', () => {
       expect(renders.count).toBe(before)
       expect(warn).not.toHaveBeenCalled()
     })
+  })
+})
+
+
+describe('useLeaderboard: reconnect', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const advance = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  const resolveSnapshot = async (transport: FakeTransport, index: number, seq: number): Promise<void> => {
+    await act(async () => {
+      transport.snapshotRequests[index].resolve(snapshot(board(seq)))
+      await Promise.resolve()
+    })
+  }
+
+  it('on close shows reconnecting with the last state, closes the transport and reconnects after 500 ms', async () => {
+    const { transport, hook } = setup()
+    await goLive(transport)
+    act(() => {
+      transport.drop()
+    })
+    expect(hook.result.current.status).toBe('reconnecting')
+    expect(hook.result.current.applied).toEqual(board(10))
+    expect(transport.closeCalls).toBe(1)
+    await advance(499)
+    expect(transport.connectCalls).toBe(1)
+    await advance(1)
+    expect(transport.connectCalls).toBe(2)
+  })
+
+  it('fetches a fresh snapshot after the reconnect and compares moves with the state before the disconnect', async () => {
+    const { transport, hook } = setup()
+    act(() => {
+      transport.open()
+    })
+    await act(async () => {
+      transport.snapshotRequests[0].resolve(snapshot(board(10, [entry(1, 'a'), entry(2, 'b')])))
+      await Promise.resolve()
+    })
+    act(() => {
+      transport.drop()
+    })
+    await advance(500)
+    act(() => {
+      transport.open()
+    })
+    expect(transport.snapshotRequests).toHaveLength(2)
+    act(() => {
+      transport.send(update(board(21, [entry(1, 'b'), entry(2, 'a')])))
+    })
+    await act(async () => {
+      transport.snapshotRequests[1].resolve(snapshot(board(20, [entry(1, 'a'), entry(2, 'b')])))
+      await Promise.resolve()
+    })
+    expect(hook.result.current.status).toBe('live')
+    expect(hook.result.current.applied?.seq).toBe(21)
+    expect(hook.result.current.moves.get('b')).toBe('up')
+    expect(hook.result.current.moves.get('a')).toBe('down')
+  })
+
+  it('doubles the delay while connections keep dying right after the snapshot, and resets after 5 s stable', async () => {
+    const { transport } = setup()
+    const connectsAfter = async (waitMs: number): Promise<number> => {
+      await advance(waitMs)
+      return transport.connectCalls
+    }
+    await goLive(transport, 10) // snapshot request 0
+    act(() => {
+      transport.drop()
+    })
+    expect(await connectsAfter(500)).toBe(2)
+    act(() => {
+      transport.open()
+    })
+    await resolveSnapshot(transport, 1, 11)
+    await advance(4999) // not yet stable
+    act(() => {
+      transport.drop()
+    })
+    expect(await connectsAfter(999)).toBe(2) // delay is now 1000
+    expect(await connectsAfter(1)).toBe(3)
+    act(() => {
+      transport.open()
+    })
+    await resolveSnapshot(transport, 2, 12)
+    await advance(5000) // stable: the counter resets
+    act(() => {
+      transport.drop()
+    })
+    expect(await connectsAfter(500)).toBe(4)
+  })
+
+  it('retries a rejected snapshot request after the backoff delay while the socket is open', async () => {
+    const { transport, warn } = setup()
+    act(() => {
+      transport.open()
+    })
+    await act(async () => {
+      transport.snapshotRequests[0].reject(new Error('boom'))
+      await Promise.resolve()
+    })
+    expect(warn).toHaveBeenCalledTimes(1)
+    await advance(499)
+    expect(transport.snapshotRequests).toHaveLength(1)
+    await advance(1)
+    expect(transport.snapshotRequests).toHaveLength(2)
+    await resolveSnapshot(transport, 1, 5)
+  })
+
+  it('retries an invalid snapshot with the next backoff step', async () => {
+    const { transport, hook } = setup()
+    act(() => {
+      transport.open()
+    })
+    await act(async () => {
+      transport.snapshotRequests[0].resolve('{"seq":1}')
+      await Promise.resolve()
+    })
+    await advance(500)
+    expect(transport.snapshotRequests).toHaveLength(2)
+    await act(async () => {
+      transport.snapshotRequests[1].resolve('nope')
+      await Promise.resolve()
+    })
+    await advance(999)
+    expect(transport.snapshotRequests).toHaveLength(2)
+    await advance(1)
+    expect(transport.snapshotRequests).toHaveLength(3)
+    expect(hook.result.current.status).toBe('syncing')
+  })
+
+  it('ignores the response of a snapshot request of an older attempt', async () => {
+    const { transport, hook } = setup()
+    act(() => {
+      transport.open()
+    })
+    act(() => {
+      transport.drop()
+    })
+    await advance(500)
+    act(() => {
+      transport.open()
+    })
+    await resolveSnapshot(transport, 0, 99) // belongs to the closed connection
+    expect(hook.result.current.status).toBe('syncing')
+    expect(hook.result.current.applied).toBeNull()
+    await resolveSnapshot(transport, 1, 7)
+    expect(hook.result.current.applied?.seq).toBe(7)
+  })
+
+  it('does not call setState for the backoff bookkeeping of a stable connection', async () => {
+    const { transport, renders } = setup()
+    await goLive(transport)
+    const before = renders.count
+    await advance(5000)
+    expect(renders.count).toBe(before)
+  })
+
+  it('on unmount leaves no timers behind and does not reconnect', async () => {
+    const { transport, hook } = setup()
+    await goLive(transport)
+    act(() => {
+      transport.drop()
+    })
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    hook.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    await advance(20_000)
+    expect(transport.connectCalls).toBe(1)
+  })
+
+  it('on unmount clears the pending stable timer', async () => {
+    const { transport, hook } = setup()
+    await goLive(transport)
+    expect(vi.getTimerCount()).toBe(1)
+    hook.unmount()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

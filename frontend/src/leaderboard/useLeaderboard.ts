@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { realScheduler, type Scheduler, type TimerHandle } from '../orderbook/transport'
 import type { Leaderboard } from './messages'
 import {
   createInitialState,
@@ -23,6 +24,9 @@ const consoleLogger: Logger = {
 
 export interface UseLeaderboardOptions {
   transport: LeaderboardTransport
+  scheduler?: Scheduler
+  /** Jitter source for the reconnect backoff, in [0, 1). */
+  random?: () => number
   logger?: Logger
 }
 
@@ -40,15 +44,44 @@ function toView(state: SyncState): LeaderboardView {
 /**
  * Feeds transport events through the pure reducer and publishes a new view only when the status
  * or the applied state changed, i.e. once per applied message; stale and invalid messages cause
- * no `setState` (D27).
+ * no `setState` (D27). Reconnect, snapshot retry and the 5 s stability check run on the injected
+ * scheduler (D25).
  */
 function startController(
   transport: LeaderboardTransport,
+  scheduler: Scheduler,
+  random: () => number,
   logger: Logger,
   publish: (view: LeaderboardView) => void,
 ): () => void {
   let state = createInitialState()
   let disposed = false
+  const timers = new Set<TimerHandle>()
+
+  const later = (ms: number, action: () => void): void => {
+    const handle = scheduler.setTimeout(() => {
+      timers.delete(handle)
+      if (!disposed) {
+        action()
+      }
+    }, ms)
+    timers.add(handle)
+  }
+
+  const requestSnapshot = (epoch: number): void => {
+    transport.fetchSnapshot().then(
+      (raw) => {
+        if (!disposed) {
+          dispatch({ type: 'snapshot', epoch, raw })
+        }
+      },
+      () => {
+        if (!disposed) {
+          dispatch({ type: 'snapshotFailed', epoch })
+        }
+      },
+    )
+  }
 
   const run = (command: SyncCommand): void => {
     switch (command.type) {
@@ -56,24 +89,30 @@ function startController(
         logger.warn(command.message, command.context)
         break
       case 'fetchSnapshot':
-        transport.fetchSnapshot().then(
-          (raw) => {
-            if (!disposed) {
-              dispatch({ type: 'snapshot', epoch: command.epoch, raw })
-            }
-          },
-          (error: unknown) => {
-            if (!disposed) {
-              logger.warn('snapshot request failed', { error: String(error) })
-            }
-          },
-        )
+        if (command.delayMs <= 0) {
+          requestSnapshot(command.epoch)
+        } else {
+          later(command.delayMs, () => {
+            requestSnapshot(command.epoch)
+          })
+        }
+        break
+      case 'reconnect':
+        transport.close()
+        later(command.delayMs, () => {
+          transport.connect()
+        })
+        break
+      case 'startStableTimer':
+        later(command.delayMs, () => {
+          dispatch({ type: 'stable', epoch: command.epoch })
+        })
         break
     }
   }
 
   function dispatch(event: SyncEvent): void {
-    const result = leaderboardReducer(state, event)
+    const result = leaderboardReducer(state, event, random)
     const changed = result.state.status !== state.status || result.state.applied !== state.applied
     state = result.state
     result.commands.forEach(run)
@@ -89,12 +128,19 @@ function startController(
     onMessage: (raw) => {
       dispatch({ type: 'message', raw })
     },
+    onClose: () => {
+      dispatch({ type: 'closed' })
+    },
   })
   transport.connect()
 
   return () => {
     disposed = true
     unsubscribe()
+    timers.forEach((handle) => {
+      scheduler.clearTimeout(handle)
+    })
+    timers.clear()
     transport.close()
   }
 }
@@ -102,13 +148,15 @@ function startController(
 const INITIAL_VIEW: LeaderboardView = toView(createInitialState())
 
 export function useLeaderboard(options: UseLeaderboardOptions): LeaderboardView {
-  const { transport, logger = consoleLogger } = options
+  const { transport, scheduler = realScheduler, random = Math.random, logger = consoleLogger } = options
   const [view, setView] = useState<LeaderboardView>(INITIAL_VIEW)
 
-  // Callers often pass an inline logger; keep the latest in a ref so that a new identity does
+  // Callers often pass inline functions; keep the latest in refs so that a new identity does
   // not restart the controller (which would reconnect).
+  const randomRef = useRef(random)
   const loggerRef = useRef(logger)
   useEffect(() => {
+    randomRef.current = random
     loggerRef.current = logger
   })
 
@@ -116,6 +164,8 @@ export function useLeaderboard(options: UseLeaderboardOptions): LeaderboardView 
     () =>
       startController(
         transport,
+        scheduler,
+        () => randomRef.current(),
         {
           warn: (message, context) => {
             loggerRef.current.warn(message, context)
@@ -123,7 +173,7 @@ export function useLeaderboard(options: UseLeaderboardOptions): LeaderboardView 
         },
         setView,
       ),
-    [transport],
+    [transport, scheduler],
   )
 
   return view

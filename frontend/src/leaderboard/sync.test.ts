@@ -12,7 +12,7 @@ import {
 } from './sync'
 
 const entry = (rank: number, user_id: string, pnl_pct = '0.00'): Entry => ({ rank, user_id, pnl_pct })
-const board = (seq: number, entries: Entry[], standing: Entry | null = null): Leaderboard => ({ seq, entries, standing })
+const board = (seq: number, entries: Entry[] = [entry(1, 'a')], standing: Entry | null = null): Leaderboard => ({ seq, entries, standing })
 const wire = (b: Leaderboard, type?: string): string => JSON.stringify(type === undefined ? b : { type, ...b })
 const update = (seq: number, entries: Entry[] = [entry(1, 'a')], standing: Entry | null = null): string =>
   wire(board(seq, entries, standing), 'update')
@@ -330,8 +330,8 @@ describe('leaderboardReducer: reconnect (D25)', () => {
   it('applies the new snapshot and newer buffered messages and compares moves with the state before the disconnect', () => {
     const before = live(12, [entry(1, 'a'), entry(2, 'b')])
     let state = step(step(before, closed).state, { type: 'open' }).state
-    state = step(state, { type: 'message', raw: update(21, [entry(1, 'b'), entry(2, 'a')]) }).state
-    const result = step(state, { type: 'snapshot', epoch: state.epoch, raw: wire(board(20, [entry(1, 'a'), entry(2, 'b'), entry(3, 'c')])) })
+    state = step(state, { type: 'message', raw: update(21, [entry(1, 'b'), entry(2, 'a'), entry(3, 'c')]) }).state
+    const result = step(state, { type: 'snapshot', epoch: state.epoch, raw: wire(board(20, [entry(1, 'a'), entry(2, 'b')])) })
     expect(result.state.status).toBe('live')
     expect(result.state.applied?.seq).toBe(21)
     expect(result.state.moves).toEqual(

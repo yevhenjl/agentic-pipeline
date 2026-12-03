@@ -39,4 +39,11 @@ export class FakeTransport implements LeaderboardTransport {
       h.onMessage(raw)
     })
   }
+
+  /** The server side closes the connection (or it fails). */
+  drop(): void {
+    this.handlers.forEach((h) => {
+      h.onClose()
+    })
+  }
 }
