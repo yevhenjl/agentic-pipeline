@@ -145,14 +145,14 @@ describe('mock feed: snapshot', () => {
     expect(resolved).toBe(true)
   })
 
-  it('is a valid, uncrossed snapshot with 50 levels per side around mid 97000', async () => {
+  it('is a valid, uncrossed snapshot with 150 levels per side around mid 97000', async () => {
     const p = probe()
     const [message] = parseAll([await snapshotOf(p.feed)])
     expect(message?.type).toBe('snapshot')
     expect(message?.seq).toBe(1000)
     const book = applySnapshot(asSnapshot(message))
-    expect(book.bids.size).toBe(50)
-    expect(book.asks.size).toBe(50)
+    expect(book.bids.size).toBe(150)
+    expect(book.asks.size).toBe(150)
     expect(isCrossed(book)).toBe(false)
     expect(bestBid(book)).toBe(9_699_990_000_000n)
     expect(bestAsk(book)).toBe(9_700_010_000_000n)
@@ -196,6 +196,31 @@ describe('mock feed: content', () => {
     }
     expect(crossed).toBe(false)
     expect(minBids).toBeGreaterThanOrEqual(10)
+    expect(minAsks).toBeGreaterThanOrEqual(10)
+  })
+
+  it('lets removals take a side below 10 levels and refills it to 150 in the same delta, without crossing', async () => {
+    // A constant 0.6 picks the ask side and a removal on every change.
+    const feed = createMockFeed({ scheduler: realScheduler, random: () => 0.6 })
+    const raws: string[] = []
+    feed.subscribe({ onOpen: () => undefined, onMessage: (raw) => raws.push(raw), onClose: () => undefined })
+    const snapshot = parseAll([await snapshotOf(feed)])[0]
+    feed.connect()
+    await vi.advanceTimersByTimeAsync(10_000) // 200 deltas, 2 removals each
+    let book: Book = applySnapshot(asSnapshot(snapshot))
+    let refills = 0
+    let minAsks = Infinity
+    for (const message of parseAll(raws)) {
+      const delta = asDelta(message)
+      book = applyDelta(book, delta)
+      expect(isCrossed(book)).toBe(false)
+      minAsks = Math.min(minAsks, book.asks.size)
+      if (delta.asks.length > 100) {
+        refills += 1 // only a refill adds that many levels in one delta
+        expect(book.asks.size).toBe(150)
+      }
+    }
+    expect(refills).toBeGreaterThan(0)
     expect(minAsks).toBeGreaterThanOrEqual(10)
   })
 

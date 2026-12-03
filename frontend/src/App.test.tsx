@@ -63,9 +63,9 @@ describe('App with the mock feed', () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
     expect(screen.getByRole('status')).toHaveTextContent('live')
-    // 50 mock levels at tick 0.1 group into about 10 rows at step 0.5 (header row + data rows)
-    expect(within(screen.getByRole('table', { name: 'Asks' })).getAllByRole('row').length).toBeGreaterThan(5)
-    expect(within(screen.getByRole('table', { name: 'Bids' })).getAllByRole('row').length).toBeGreaterThan(5)
+    // 150 mock levels at tick 0.1 group into about 30 rows at step 0.5; the top-15 cut applies (header row + 15 rows)
+    expect(within(screen.getByRole('table', { name: 'Asks' })).getAllByRole('row')).toHaveLength(16)
+    expect(within(screen.getByRole('table', { name: 'Bids' })).getAllByRole('row')).toHaveLength(16)
 
     fireEvent.click(screen.getByRole('button', { name: 'Kill feed' }))
     await act(async () => {
