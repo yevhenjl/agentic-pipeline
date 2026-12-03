@@ -20,8 +20,8 @@ from challenges.api.schemas import (
 )
 from challenges.config import RULES, Settings
 from challenges.domain.engine import ChallengeEngine, Outcome
-from challenges.domain.rate_limiter import TokenBucketLimiter
 from challenges.domain.rules import parse_rules
+from shared.rate_limiter import TokenBucketLimiter
 
 logger = logging.getLogger("challenges")
 
