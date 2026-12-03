@@ -115,7 +115,7 @@ The current user sees the top 20 table with their own row highlighted. If they a
 8. **Given** the view is live, **When** the connection closes, **Then** the status becomes `reconnecting`, the last state stays visible and dimmed, and reconnect attempts follow delays of about 500, 1000, 2000 … ms (±20 % jitter), capped at 10000 ms [D25, D29].
 9. **Given** a reconnect, **When** the connection opens, **Then** the view fetches a fresh snapshot, applies it, then applies buffered messages newer than the snapshot; ▲ / ▼ after the reconnect compare with the last state applied before the disconnect [D24, D28].
 10. **Given** connections that die right after each snapshot, **When** this repeats, **Then** delays keep growing; the backoff resets only after a connection has stayed open for 5 s after a snapshot was applied [D25].
-11. **Given** the snapshot request fails or returns invalid data, **When** this happens, **Then** it is retried with the same backoff [D25].
+11. **Given** the snapshot request fails, returns invalid data or does not answer within 5000 ms, **When** this happens, **Then** it is retried with the same backoff [D25].
 12. **Given** the view is unmounted, **When** cleanup runs, **Then** the connection is closed and no timers remain [NFR].
 
 ---
@@ -131,7 +131,7 @@ A developer starts the backend with demo seeding and opens the app: the `demo` t
 **Acceptance Scenarios**:
 
 1. **Given** seeding is enabled, **When** the backend starts, **Then** `demo` has bots `bot-01` … `bot-30` with equity in [9800, 10200] and `demo-user` with no positions and PnL % exactly `"-0.50"` [D30].
-2. **Given** the seeded demo is running, **When** the app is opened as `demo-user`, **Then** within a few seconds rounded PnL values change and ▲ / ▼ appear, and `demo-user` alternates between being highlighted inside the top and pinned below it [D30].
+2. **Given** the seeded demo is running, **When** the app is opened as `demo-user`, **Then** within a few seconds rounded PnL values change and ▲ / ▼ appear; `demo-user` is either highlighted inside the top or pinned below it, depending on that start's random draw [D30].
 3. **Given** seeding is not enabled (default), **When** the backend starts, **Then** `demo` has no participants [D3, D30].
 
 ---
@@ -225,7 +225,7 @@ A developer starts the backend with demo seeding and opens the app: the `demo` t
 
 - **FR-029**: The view MUST be a reusable leaderboard component taking a tournament id and the current user id; it loads a snapshot, then follows the real-time feed. In development it talks to the real backend; automated tests use a fake transport [D23].
 - **FR-030**: Synchronisation: on every (re)connect, open the feed and buffer its messages, fetch the snapshot, apply it, then apply buffered messages with `seq` greater than the snapshot's. Afterwards apply any message with `seq` greater than the last applied and ignore the rest. Skipped versions MUST NOT trigger a resync [D24, ADR-0001].
-- **FR-031**: Reconnect on close or error with delay = min(10000, 500 × 2^attempt) × (0.8 + 0.4 × random) ms, attempt counting from 0. The attempt counter MUST reset only after a connection has stayed open for 5 s after a snapshot was applied. There is no inactivity watchdog. A failed or invalid snapshot fetch MUST be retried with the same backoff [D25].
+- **FR-031**: Reconnect on close or error with delay = min(10000, 500 × 2^attempt) × (0.8 + 0.4 × random) ms, attempt counting from 0. The attempt counter MUST reset only after a connection has stayed open for 5 s after a snapshot was applied. There is no inactivity watchdog. A failed or invalid snapshot fetch, or one not answered within 5000 ms (counted as failed), MUST be retried with the same backoff [D25].
 - **FR-032**: Every snapshot and feed message MUST be validated without ever crashing the view [D26]:
   - feed `type` ∈ {`snapshot`, `update`}, other types ignored and logged;
   - `seq`: safe integer ≥ 0;
@@ -246,7 +246,7 @@ A developer starts the backend with demo seeding and opens the app: the `demo` t
 
 **Demo data**
 
-- **FR-036**: With `TOURNAMENT_SEED_DEMO=1`, the system MUST seed `demo` directly (not via trades) with a seeded random source: 30 bots `bot-01` … `bot-30` with equity in [9800, 10200] and 0–100 % of equity in positions split randomly between BTCUSDT and ETHUSDT at the start prices; and `demo-user` with no positions and equity 9950 (PnL % exactly −0.50). Bots never trade [D30].
+- **FR-036**: With `TOURNAMENT_SEED_DEMO=1`, the system MUST seed `demo` directly (not via trades) with an injectable random source (unseeded in production, a fixed seed in tests): 30 bots `bot-01` … `bot-30` with equity in [9800, 10200] and 0–100 % of equity in positions split randomly between BTCUSDT and ETHUSDT at the start prices; and `demo-user` with no positions and equity 9950 (PnL % exactly −0.50). Bots never trade [D30].
 - **FR-037**: The app MUST show the leaderboard for tournament `demo` as user `demo-user` [D30].
 
 ### Key Entities
