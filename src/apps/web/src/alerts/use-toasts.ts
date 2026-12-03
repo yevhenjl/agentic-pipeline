@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Timers } from './AlertsPage'
+import type { Timers } from './timers'
 import { EMPTY_TOASTS, expireToasts, hiddenToastCount, nextToastExpiry, pushToast, visibleToasts } from './toasts'
 import type { Toast } from './toasts'
 

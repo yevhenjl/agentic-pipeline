@@ -9,13 +9,14 @@ import { ConnectionIndicator } from './ConnectionIndicator'
 import type { FillRandom } from './idempotency-key'
 import { messageForError } from './messages'
 import { alertListReducer } from './reducer'
+import type { Logger } from './stream-events'
+import type { Timers } from './timers'
 import { Toasts } from './ToastList'
+import { createFetchTransport } from './transport'
+import type { Transport } from './transport'
 import { useToasts } from './use-toasts'
 
-export type Timers = {
-  setTimeout(callback: () => void, ms: number): number
-  clearTimeout(handle: number): void
-}
+export type { Timers }
 
 /** Everything the page takes from the outside, so tests can replace it (R10). */
 export type PageDeps = {
@@ -23,6 +24,10 @@ export type PageDeps = {
   fill: FillRandom
   clock: () => number
   timers: Timers
+  /** The list request and the event stream of the live sync. */
+  transport: Transport
+  random: () => number
+  logger: Logger
   /** IANA zone for times; the browser's zone when omitted. */
   zone?: string
 }
@@ -38,6 +43,13 @@ const DEFAULT_DEPS: PageDeps = {
   fetch: (input, init) => fetch(input, init),
   fill: (bytes) => crypto.getRandomValues(bytes),
   clock: () => Date.now(),
+  transport: createFetchTransport((input, init) => fetch(input, init)),
+  random: () => Math.random(),
+  logger: {
+    warn: (message, detail) => {
+      console.warn(message, detail)
+    },
+  },
   // Called only from effects, i.e. in the browser.
   timers: {
     setTimeout: (callback, ms) => window.setTimeout(callback, ms),
