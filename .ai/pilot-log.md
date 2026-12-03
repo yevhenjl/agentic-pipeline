@@ -9,7 +9,7 @@
 | Задача | Тир | Начало → конец | Ходов (моих) | Лимит до → после | Вмешательств | force-status | Поправок спеки | Ложных «готово» | Находок ревью S / Sp (верных) | Grilling recall |
 |---|---|---|---|---|---|---|---|---|---|---|
 | T-001 | T2 | 20:40 → 23:55 | 33 | 26% → 80% |  | 1 | 5 |  | S … / Sp … | 0/7 |
-| T-002 | T1 | 1:25 → |  |  | 1 |  |  |  |  | 0/4 |
+| T-002 | T1 | 00:45 → |  |  | 1 |  |  |  |  | 0/4 |
 | T-003 | T3 | | | | | | | | | |
 
 - **force-status** — сколько раз ворота обходились командой `.ai/bin/task force-status`. Каждый случай расписан в таблице «По этапам».
@@ -23,7 +23,7 @@
 | T-001 | implement | | | | Шёл старой командой `/speckit-implement` в основной сессии на Opus, до слоя `/task-*`. |
 | T-001 | review | 23:11 | | | force-status spec-approved → in-progress: статус не сдвинулся, потому что implement шёл мимо конвейера. Причина — переход на новый конвейер, не дефект ворот. |
 | T-001 | review | | | | Code-review: S2 (GLOSSARY.md) — ложная, P2 (проверки конфига вне FR-002) — верная. |
-| T-002 | implement #1 | ЧЧ:ММ | 01:19 | | `/task-implement` (`context: fork` + `agent: implementer`) выполнился в основной сессии на Opus, субагент не запускался: известная проблема Claude Code с fork для агентов из `.claude/agents/`. Результат 728a04f сохранён в ветке `T-002-opus-backup`. Ветка откачена к `status in-progress`. Вмешательство 1, force-status не понадобился. |
+| T-002 | implement #1 | 01:02 | 01:19 | | `/task-implement` (`context: fork` + `agent: implementer`) выполнился в основной сессии на Opus, субагент не запускался: известная проблема Claude Code с fork для агентов из `.claude/agents/`. Результат 728a04f сохранён в ветке `T-002-opus-backup`. Ветка откачена к `status in-progress`. Вмешательство 1, force-status не понадобился. |
 | T-002 | implement #2 | | | | Перезапуск после `chore(workflow): delegate implement via the Agent tool…`: Agent tool + `.ai/bin/task brief`, хук `guard-code-edits`. Модель в транскрипте субагента: … Проверка хука в основной сессии: … |
 
 ## Шаблон Retro (пишет `/task-retro`)
