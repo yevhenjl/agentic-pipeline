@@ -49,6 +49,18 @@ Start the backend without `TOURNAMENT_SEED_DEMO`. The view shows "No participant
 At ~375 px width the leaderboard stays readable (no overlapping columns, status visible); during QS1–QS4 the
 console has no errors except expected failed requests while the backend is down [NFR].
 
+### T-003-QS7: First trade on an empty tournament
+
+Start the backend without `TOURNAMENT_SEED_DEMO` and open the app as `demo-user` (empty state, see QS5). Send a trade
+for `demo-user` through the API (`POST /tournaments/demo/trades`, as in "Manual API probes"). Within 2 s, with
+no reload, the table shows the row `1 demo-user` highlighted, and "No participants yet" and "You have not traded in
+this tournament yet" are gone [SC-003, US5-1, US5-3].
+
+### T-003-QS8: No horizontal scroll at 375 px
+
+With a 375 × 800 viewport on the seeded demo, the page has no horizontal scroll (`scrollWidth ≤ innerWidth`), and
+the leaderboard's status badge and ▲ / ▼ column lie fully inside the viewport [NFR].
+
 ## Manual API probes
 
 ```bash
