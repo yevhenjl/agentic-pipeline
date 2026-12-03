@@ -209,8 +209,18 @@ copy_tree() { # src dst: clone на APFS (macOS), reflink на Linux, иначе
   rm -rf "$dst"; cp -R "$1" "$dst"
 }
 
-prepare_worktree() { # зависимости, которых нет в git: без них commit-msg и verify не работают
+copy_local_env() { # wt: машинные настройки (.ai/local.env, в .gitignore) переезжают в новый worktree
+  if [ -f "$ROOT/.ai/local.env" ] && [ ! -f "$1/.ai/local.env" ]; then
+    cp "$ROOT/.ai/local.env" "$1/.ai/local.env" && ok ".ai/local.env скопирован в $1"
+  fi
+}
+
+prepare_worktree() { # зависимости, которых нет в git: без них commit-msg, verify и e2e не работают
   local wt="$1"
+  copy_local_env "$wt"
+  if [ -f "$wt/e2e/package.json" ] && [ -d e2e/node_modules ]; then
+    copy_tree e2e/node_modules "$wt/e2e/node_modules" && ok "e2e/node_modules скопирован в worktree тикета"
+  fi
   if [ -f "$wt/frontend/package.json" ]; then
     if [ -d frontend/node_modules ]; then
       copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в worktree тикета"
@@ -266,6 +276,9 @@ serve_load() {
   APP_ENV=""; APP_PATH=/; READY_TIMEOUT=60
   # shellcheck disable=SC1090
   . "$ROOT/$SERVE_ENV_REL"
+  # SERVE_APP_ENV, when set (even empty), replaces APP_ENV for this run: e2e uses it to start the
+  # backend in another mode, e.g. without demo seeding (e2e/support/app.ts backend.restart({ appEnv })).
+  if [ -n "${SERVE_APP_ENV+x}" ]; then APP_ENV="$SERVE_APP_ENV"; fi
   SV="${ROOT:?}/.ai/run/serve"
 }
 
@@ -358,43 +371,74 @@ ui_changed() { # меняет ли ветка frontend/ относительно
 
 ui_contract() { [ "$TIER" != "T1" ] && ui_changed; }   # T2/T3 с UI: quickstart + e2e обязательны
 
+plans_ui() { ui_changed || grep -q 'frontend/' "$(feature_dir)/plan.md" 2>/dev/null; }
+
+check_e2e_plan() { # mode: перед implement — разбиение не теряет проверку запущенного приложения
+  [ "$TIER" != "T1" ] && plans_ui || return 0
+  local f e2e=""
+  [ -n "$(qs_ids all)" ] || die "plan.md меняет frontend/, а в $(quickstart_file) нет сценариев '### $ID-QSn: …' — допиши quickstart (/task-plan)"
+  if [ "$1" = "tickets" ]; then
+    for f in $(ticket_files); do
+      if grep -m1 '^#' "$f" | grep -qi 'e2e' && grep -m1 '^#' "$f" | grep -qi 'quickstart'; then e2e="$f"; fi
+    done
+    [ -n "$e2e" ] || die "plan.md меняет frontend/, а среди тикетов нет последнего 'E2E: quickstart scenarios' (см. /task-plan, шаг 2) — без него сценарии quickstart никто не автоматизирует"
+  else
+    grep -q 'task e2e' "$(feature_dir)/tasks.md" || die "plan.md меняет frontend/, а в tasks.md нет задачи '.ai/bin/task e2e green' и e2e-тестов по сценариям quickstart (см. /task-plan, шаг 2)"
+  fi
+}
+
 verification_file() {
   if [ "$TIER" = "T1" ]; then echo ".ai/tasks/$ID.verification.md"; else echo "$(feature_dir)/verification.md"; fi
 }
 
 e2e_tests() { ls "$ROOT"/e2e/tests/*.spec.ts 2>/dev/null || true; }
 
-run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; код 0 — PASS или SKIP
-  local required=0 missing="" id started=0 rc out
-  if git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
-  echo "## E2E ($(date '+%H:%M:%S'))"
+run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL|SKIP (E2E_SMOKE: … для smoke); код 0 — PASS или SKIP
+  # smoke: только e2e/tests/smoke.spec.ts, без контракта quickstart — его гоняет land в worktree тикета
+  local only="${1:-}" label=E2E required=0 missing="" id started=0 rc out
+  local -a specs=()
+  if [ "$only" = smoke ]; then label=E2E_SMOKE; specs=(tests/smoke.spec.ts)
+  elif git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
+  echo "## $label ($(date '+%H:%M:%S'))"
   if [ $required -eq 1 ]; then
-    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "E2E: FAIL"; return 1; }
-    [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "E2E: FAIL"; return 1; }
+    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "$label: FAIL"; return 1; }
+    [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "$label: FAIL"; return 1; }
     for id in $(qs_ids auto); do grep -rqF "$id" "$ROOT/e2e/tests" 2>/dev/null || missing="$missing $id"; done
-    [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "E2E: FAIL"; return 1; }
+    [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "$label: FAIL"; return 1; }
   fi
-  if [ -z "$(e2e_tests)" ]; then echo "E2E: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
+  if [ -z "$(e2e_tests)" ]; then echo "$label: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
+  if [ "$only" = smoke ] && [ ! -f "$ROOT/e2e/tests/smoke.spec.ts" ]; then echo "$label: SKIP (нет e2e/tests/smoke.spec.ts)"; return 0; fi
   if [ ! -d "$ROOT/e2e/node_modules" ]; then
-    ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "E2E: FAIL"; return 1; }
+    ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "$label: FAIL"; return 1; }
   fi
+  # Machine-local browser settings (gitignored), e.g. E2E_BROWSER_CHANNEL=chrome on a macOS
+  # that Playwright's bundled Chromium no longer supports. A channel or executable path means
+  # an installed browser is used, so the bundled one is not downloaded.
+  if [ -f "$ROOT/.ai/local.env" ]; then set -a; . "$ROOT/.ai/local.env"; set +a; fi
+  if [ -n "${E2E_BROWSER_CHANNEL:-}${E2E_CHROME_PATH:-}" ]; then E2E_SKIP_BROWSER_INSTALL=1; fi
   if [ "${E2E_SKIP_BROWSER_INSTALL:-0}" != "1" ]; then
-    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium)"; echo "E2E: FAIL"; return 1; }
+    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "$label: FAIL"; return 1; }
   fi
   serve_load
   if ! proc_alive frontend; then
-    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "E2E: FAIL"; return 1; }
+    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "$label: FAIL"; return 1; }
     started=1
   fi
   set +e
   out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$FRONTEND_PORT" APP_PATH="$APP_PATH" \
-         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test 2>&1)"
+         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test ${specs[@]+"${specs[@]}"} 2>&1)"
   rc=$?
   set -e
   echo "$out" | tail -n 30 | sed 's/^/      /'
   if [ $started -eq 1 ]; then (cmd_serve stop) >/dev/null 2>&1 || true; fi
-  if [ $rc -eq 0 ]; then echo "E2E: PASS"; return 0; fi
-  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "E2E: FAIL"; return 1
+  if [ $rc -eq 0 ]; then echo "$label: PASS"; return 0; fi
+  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "$label: FAIL"; return 1
+}
+
+commit_verification() { # файл браузерной проверки пишет /task-review (основная сессия), это не остаток implementer
+  local vf; vf="$(verification_file)"
+  [ -f "$vf" ] && [ -n "$(git status --porcelain -- "$vf")" ] || return 0
+  commit_paths "docs($ID): browser verification" "$vf" || true
 }
 
 check_verification() { # для done: браузерная проверка есть, зелёная и сделана на текущем коде
@@ -426,6 +470,7 @@ cmd_start() { # из main: task start T-001
   wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
   if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
   ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
+  copy_local_env "$wt"
   ok "worktree $wt, ветка $br, Status: grilling"
   echo "Дальше:  cd \"$wt\" && (cd frontend && npm ci) && claude   →   /grill-with-docs $tf"
 }
@@ -463,6 +508,7 @@ cmd_pre() {
         else
           [ -f "$fd/tasks.md" ] || die "нет $fd/tasks.md — сначала /task-plan"
         fi
+        check_e2e_plan "$mode"
         commit_paths "docs($ID): plan and breakdown" specs GLOSSARY.md docs/adr || true
       fi
       set_field "$TF" Status in-progress; commit_paths "chore($ID): status in-progress" "$TF" || true
@@ -488,12 +534,14 @@ cmd_pre() {
       verify > /tmp/task-verify.$$ 2>&1 || true
       run_e2e >> /tmp/task-verify.$$ 2>&1 || true
       commit_lockfiles
+      commit_verification
       if [ -n "$(git status --porcelain)" ]; then
         echo "⚠️ implementer оставил незакоммиченные изменения — коммичу их (отметь в pilot-log):"
         git status --short | sed 's/^/   /'
         commit_all "chore($ID): leftovers before review" || true
       fi
       set_field "$TF" Status review; commit_paths "chore($ID): status review" "$TF" || true
+      ! spec_main_behind || echo "⚠️ T3: спека в main отстаёт от ветки (поправки после approve) — перед /task-done: .ai/bin/task amend-main"
       echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "FIXED_POINT: main"; echo "SPEC_REF: $(spec_ref)"
       echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
       cat /tmp/task-verify.$$; rm -f /tmp/task-verify.$$
@@ -598,6 +646,13 @@ cmd_land() { # NN: verify в worktree тикета, fast-forward в ветку �
     set +e; out="$(cd "$wt" && ./.ai/bin/task verify 2>&1)"; rc=$?; set -e
     echo "$out" | tail -n 40
     [ $rc -eq 0 ] || die "VERIFY_FAIL $n: verify в worktree тикета красный — верни тикет implementer"
+    # unit-тесты не запускают приложение (TestClient работает и без WebSocket-библиотеки uvicorn):
+    # тикет, который меняет код или рецепт запуска, должен поднимать приложение без ошибок в консоли
+    if [ -n "$(git diff --name-only HEAD "$tbr" -- frontend/ backend/ "$SERVE_ENV_REL")" ]; then
+      set +e; out="$(cd "$wt" && ./.ai/bin/task e2e smoke 2>&1)"; rc=$?; set -e
+      echo "$out" | tail -n 20
+      [ $rc -eq 0 ] || die "SMOKE_FAIL $n: приложение из ветки тикета не открывается чисто (e2e/tests/smoke.spec.ts) — верни тикет implementer с этим выводом"
+    fi
   else
     echo "⚠️ worktree $wt нет — verify пропущен, его сделает /task-review"
   fi
@@ -706,14 +761,36 @@ cmd_approve() {
   echo "Дальше: /task-plan <технические указания>"
 }
 
+spec_files() { echo "$(feature_dir)/spec.md" "$DEC"; }
+spec_main_behind() { # T3: спека и decisions в main отличаются от ветки задачи
+  [ "$TIER" = "T3" ] && [ -n "$(get_field "$TF" Spec)" ] || return 1
+  ! git diff --quiet main HEAD -- $(spec_files)
+}
+
+cmd_amend_main() { # T3: поправки спеки после approve → main одним коммитом (merge ветки с кодом нельзя)
+  load; in_task_worktree
+  [ "$TIER" = "T3" ] || die "amend-main — только для T3 (спека живёт в main до кода)"
+  require_status "$TF" spec-approved planning in-progress review
+  [ -z "$(git status --porcelain -- $(spec_files))" ] || die "сначала закоммить поправку: docs($ID): amend spec — …"
+  local mw sha; mw="$(main_worktree)"; sha="$(git rev-parse HEAD)"
+  [ "$(git -C "$mw" branch --show-current)" = "main" ] || die "основная папка $mw не на main"
+  [ -z "$(git -C "$mw" status --porcelain)" ] || die "в $mw есть незакоммиченные изменения"
+  spec_main_behind || { ok "спека в main уже совпадает с веткой"; return 0; }
+  git -C "$mw" checkout "$sha" -- $(spec_files)
+  git -C "$mw" commit -q -m "spec($ID): merge spec amendments into main" -m "spec.md and decisions as of $(git rev-parse --short HEAD) on $(git branch --show-current); code stays on the task branch."
+  ok "поправки спеки в main: $(git -C "$mw" log -1 --format='%h %s')"
+}
+
 cmd_done() {
   load
   require_status "$TF" review
   in_task_worktree; assert_no_runs
+  ! spec_main_behind || die "T3: спека в main отстаёт от ветки (поправки после approve) — .ai/bin/task amend-main"
   grep -q "^### Retro $ID" .ai/pilot-log.md || die "нет блока '### Retro $ID' в .ai/pilot-log.md — запусти /task-retro"
   commit_paths "docs($ID): retro" .ai/pilot-log.md || true
   verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
   run_e2e || die "e2e не прошёл"
+  commit_verification
   check_verification
   commit_lockfiles
   [ -z "$(git status --porcelain)" ] || die "есть незакоммиченные изменения: $(git status --porcelain | tr '\n' ' ')"
@@ -764,9 +841,10 @@ case "${1:-}" in
   here)    shift; cmd_here "$@" ;;
   release) cmd_release ;;
   reopen)  shift; cmd_reopen "$@" ;;
+  amend-main) cmd_amend_main ;;
   waves)   load; tickets_report ;;
   serve)   shift; cmd_serve "$@" ;;
-  e2e)     run_e2e ;;
+  e2e)     shift; run_e2e "$@" ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
   done)    cmd_done ;;
   cleanup) shift; cmd_cleanup "$@" ;;
@@ -786,7 +864,9 @@ case "${1:-}" in
   waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL
   serve [stop|status|stop-backend|start-backend|restart-backend]
                    поднять приложение по .ai/serve.env (посмотреть руками или для проверки)
-  e2e              e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart
+  e2e [smoke]      e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart;
+                   smoke — только e2e/tests/smoke.spec.ts (его гоняет land)
+  amend-main       T3: поправки spec.md и decisions после approve → main одним коммитом
   drop NN [--force]  освободить тикет без land (удалит его worktree и ветку)
   reopen NN        вернуть в очередь тикет, застрявший in-progress в worktree задачи
 Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief,

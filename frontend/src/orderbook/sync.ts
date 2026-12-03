@@ -1,11 +1,10 @@
 import { applyDelta, applySnapshot, isCrossed, type Book } from './book'
+import { backoffDelay } from '../shared/backoff'
 import { parseMessage, type DeltaMessage } from './messages'
 
 export const BUFFER_LIMIT = 1000
 export const WATCHDOG_MS = 5000
 export const SNAPSHOT_TIMEOUT_MS = 5000
-const BACKOFF_BASE_MS = 500
-const BACKOFF_CAP_MS = 10_000
 
 export type SyncStatus = 'connecting' | 'syncing' | 'live' | 'resyncing' | 'reconnecting'
 
@@ -58,10 +57,6 @@ export function createInitialState(): SyncState {
 
 function log(message: string, context: Record<string, unknown> = {}): SyncCommand {
   return { type: 'log', message, context }
-}
-
-function backoffDelay(attempt: number, random: () => number): number {
-  return Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** attempt) * (0.8 + 0.4 * random())
 }
 
 function isConnectionOpen(status: SyncStatus): boolean {

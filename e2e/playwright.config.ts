@@ -19,5 +19,12 @@ export default defineConfig({
     // Optional: a locally installed Chrome instead of Playwright's Chromium.
     launchOptions: process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : {},
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      // E2E_BROWSER_CHANNEL (e.g. 'chrome', set in .ai/local.env) uses an installed browser
+      // instead of the bundled Chromium.
+      use: { ...devices['Desktop Chrome'], channel: process.env.E2E_BROWSER_CHANNEL || undefined },
+    },
+  ],
 })

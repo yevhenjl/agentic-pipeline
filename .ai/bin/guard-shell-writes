@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""PreToolUse hook (Bash): code in backend/ and frontend/ is changed with Edit/Write only.
+
+T-003: implementer runs made 0 Edit/Write calls and 75+ writes through heredocs,
+`sed -i` and `python open(...).write`. BSD sed broke, a stray `cat >` hung for 120 s,
+and guard-code-edits never saw those writes. This hook denies shell commands that
+write into a code path, for every agent, and names the tool to use instead.
+
+A command is denied when it has a writing construct (in-place sed/perl, output
+redirection, tee, a script that opens a file for writing) and that construct targets
+backend/ or frontend/ (by path, or because the command cd's into or runs there).
+Reading, running tests, git, npm/uv (lockfiles) are never matched.
+Escape hatch for a human: start claude with TASK_MAIN_EDITS=1.
+"""
+
+import json
+import os
+import re
+import sys
+
+CODE = r"(?:\.ai/worktrees/[^/\s]+/)?(?:backend|frontend)/"
+# a path token that points into code, absolute or relative
+CODE_PATH = re.compile(r"(?:^|[\s'\"=(/])" + r"(?:[^\s'\";|&]*/)?" + CODE)
+REDIRECT_TO_CODE = re.compile(r"(?<![0-9&])>{1,2}\s*['\"]?(?:[^\s'\";|&]*/)?" + CODE)
+TEE_TO_CODE = re.compile(r"\btee\s+(?:-a\s+)?['\"]?(?:[^\s'\";|&]*/)?" + CODE)
+INPLACE = re.compile(r"\b(?:sed|perl)\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*i\b|\bsed\s+-i\b")
+SCRIPT_WRITE = re.compile(
+    r"open\([^)]*['\"][wa]\+?['\"]|\.write_text\(|\.write\(|writeFileSync|writeFile\(|fs\.write"
+)
+CAT_REDIRECT = re.compile(r"\bcat\s*>{1,2}|<<-?\s*['\"]?[A-Z_]+['\"]?\s*>|>\s*\S+\s*<<")
+CD_INTO_CODE = re.compile(r"\bcd\s+['\"]?(?:[^\s'\";|&]*/)?(?:backend|frontend)\b")
+# relative target only: absolute paths into code are caught by REDIRECT_TO_CODE, others (/tmp) are fine
+PLAIN_REDIRECT = re.compile(r"(?<![0-9&])>{1,2}\s*(?![&/])['\"]?[^\s'\";|&/][^\s'\";|&]*")
+
+
+def in_code_dir(cwd, root):
+    rel = os.path.relpath(os.path.realpath(cwd), os.path.realpath(root)).replace(os.sep, "/")
+    return re.match(r"^" + CODE, rel + "/") is not None
+
+
+GIT_MESSAGE = re.compile(r"(-m|--message)\s+(\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
+
+
+def writes_code(cmd, cwd, root):
+    # commit messages may quote "sed -i" or "backend/": they are text, not commands
+    cmd = GIT_MESSAGE.sub(r"\1 MSG", cmd)
+    if REDIRECT_TO_CODE.search(cmd) or TEE_TO_CODE.search(cmd):
+        return True
+    targets_code = bool(CODE_PATH.search(cmd)) or bool(CD_INTO_CODE.search(cmd)) or in_code_dir(cwd, root)
+    if not targets_code:
+        return False
+    if INPLACE.search(cmd) or SCRIPT_WRITE.search(cmd) or CAT_REDIRECT.search(cmd):
+        return True
+    # cd backend && echo ... > file.py
+    return (bool(CD_INTO_CODE.search(cmd)) or in_code_dir(cwd, root)) and bool(PLAIN_REDIRECT.search(cmd))
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    if os.environ.get("TASK_MAIN_EDITS") == "1":
+        return 0
+    cmd = (data.get("tool_input") or {}).get("command") or ""
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    cwd = data.get("cwd") or root
+    if not cmd or not writes_code(cmd, cwd, root):
+        return 0
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                "Blocked: this shell command writes into backend/ or frontend/. Change existing code "
+                "files with the Edit tool and create new ones with Write (the shell is macOS, BSD sed); "
+                "keep Bash for running tests, git and package managers."
+            ),
+        }
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

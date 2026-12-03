@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from challenges.domain.rate_limiter import RateDecision, TokenBucketLimiter
+from shared.rate_limiter import RateDecision, TokenBucketLimiter
 
 
 def test_new_key_starts_with_a_full_bucket(fixed_now) -> None:
