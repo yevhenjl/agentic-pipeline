@@ -1,3 +1,4 @@
+import { bestAsk, bestBid, type Book } from './book'
 import { formatExact, SCALE, UNIT } from './decimal'
 import type { FeedHandlers, FeedTransport, Scheduler, TimerHandle } from './transport'
 
@@ -50,26 +51,6 @@ function wire(price: bigint): string {
   return formatExact(price, SCALE, 0, false)
 }
 
-function minOf(side: Side): bigint | null {
-  let best: bigint | null = null
-  for (const price of side.keys()) {
-    if (best === null || price < best) {
-      best = price
-    }
-  }
-  return best
-}
-
-function maxOf(side: Side): bigint | null {
-  let best: bigint | null = null
-  for (const price of side.keys()) {
-    if (best === null || price > best) {
-      best = price
-    }
-  }
-  return best
-}
-
 export function createMockFeed(options: MockFeedOptions): MockFeed {
   const { scheduler } = options
   const deltaIntervalMs = options.deltaIntervalMs ?? 50
@@ -78,6 +59,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
 
   const bids: Side = new Map()
   const asks: Side = new Map()
+  const book: Book = { bids, asks } // a live view of both sides for the book.ts helpers
   let anchor = START_MID
   let seq = START_SEQ
   let paused = false
@@ -107,11 +89,11 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
       return false
     }
     if (isBid) {
-      const bestAsk = minOf(asks)
-      return bestAsk === null || price < bestAsk
+      const ask = bestAsk(book)
+      return ask === null || price < ask
     }
-    const bestBid = maxOf(bids)
-    return bestBid === null || price > bestBid
+    const bid = bestBid(book)
+    return bid === null || price > bid
   }
 
   function nextDelta(): string {
@@ -176,7 +158,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
     if (side.size >= MIN_LEVELS_BEFORE_REFILL) {
       return
     }
-    const bestOther = isBid ? minOf(asks) : maxOf(bids)
+    const bestOther = isBid ? bestAsk(book) : bestBid(book)
     let price = isBid ? anchor - TICK : anchor + TICK
     if (bestOther !== null) {
       price = isBid ? (price < bestOther ? price : bestOther - TICK) : price > bestOther ? price : bestOther + TICK
