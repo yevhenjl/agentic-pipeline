@@ -9,15 +9,26 @@ export const appPath = process.env.APP_PATH ?? '/'
 export const apiURL = process.env.API_URL ?? 'http://127.0.0.1:8000'
 
 const taskBin = process.env.TASK_BIN ?? '../.ai/bin/task'
-const serve = (action: string): void => {
-  execFileSync(taskBin, ['serve', action], { stdio: 'inherit' })
+const serve = (action: string, appEnv?: string): void => {
+  const env = appEnv === undefined ? process.env : { ...process.env, SERVE_APP_ENV: appEnv }
+  execFileSync(taskBin, ['serve', action], { stdio: 'inherit', env })
 }
 
-/** Control the real backend process, e.g. to test reconnect after an outage. */
+/** True while the backend runs with an APP_ENV other than the recipe's; reset after each test. */
+let overridden = false
+
+/**
+ * Control the real backend process, e.g. to test reconnect after an outage.
+ * `restart({ appEnv: '' })` runs it with these environment variables instead of APP_ENV from
+ * .ai/serve.env (here: without demo seeding); the next test gets the recipe's backend again.
+ */
 export const backend = {
   stop: () => serve('stop-backend'),
   start: () => serve('start-backend'),
-  restart: () => serve('restart-backend'),
+  restart: (opts: { appEnv?: string } = {}) => {
+    serve('restart-backend', opts.appEnv)
+    if (opts.appEnv !== undefined) overridden = true
+  },
 }
 
 /**
@@ -39,7 +50,12 @@ export const test = base.extend<{ consoleErrors: string[]; backendUp: void }>({
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       await use()
-      backend.start()
+      if (overridden) {
+        overridden = false
+        serve('restart-backend')
+      } else {
+        backend.start()
+      }
     },
     { auto: true },
   ],

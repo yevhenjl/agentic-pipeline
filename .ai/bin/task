@@ -266,6 +266,9 @@ serve_load() {
   APP_ENV=""; APP_PATH=/; READY_TIMEOUT=60
   # shellcheck disable=SC1090
   . "$ROOT/$SERVE_ENV_REL"
+  # SERVE_APP_ENV, when set (even empty), replaces APP_ENV for this run: e2e uses it to start the
+  # backend in another mode, e.g. without demo seeding (e2e/support/app.ts backend.restart({ appEnv })).
+  if [ -n "${SERVE_APP_ENV+x}" ]; then APP_ENV="$SERVE_APP_ENV"; fi
   SV="${ROOT:?}/.ai/run/serve"
 }
 
