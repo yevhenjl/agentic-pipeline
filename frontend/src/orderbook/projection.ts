@@ -75,13 +75,13 @@ function groupSide(levels: readonly PriceLevel[], step: bigint, round: (price: b
   return grouped
 }
 
-function toRows(grouped: readonly GroupedLevel[], scale: bigint, decimals: number): ProjectedRow[] {
+function toRows(grouped: readonly GroupedLevel[], barMaxTotal: bigint, decimals: number): ProjectedRow[] {
   return grouped.map((row) => ({
     key: row.price.toString(),
     price: formatFixed(row.price, SCALE, decimals, true),
     size: formatFixed(row.size, SCALE, 4, false),
     total: formatFixed(row.total, SCALE, 4, false),
-    barPercent: scale === 0n ? 0 : Number((row.total * 10_000n) / scale) / 100,
+    barPercent: barMaxTotal === 0n ? 0 : Number((row.total * 10_000n) / barMaxTotal) / 100,
   }))
 }
 
@@ -111,10 +111,10 @@ export function project(book: Book, step: bigint): Projection {
   const decimals = stepDecimals(step)
   const bids = groupSide(sortedBids(book), step, floorToStep)
   const asks = groupSide(sortedAsks(book), step, ceilToStep)
-  const scale = [bids.at(-1)?.total ?? 0n, asks.at(-1)?.total ?? 0n].reduce((a, b) => (a > b ? a : b))
+  const barMaxTotal = [bids.at(-1)?.total ?? 0n, asks.at(-1)?.total ?? 0n].reduce((a, b) => (a > b ? a : b))
   return {
-    asks: toRows(asks, scale, decimals).reverse(),
-    bids: toRows(bids, scale, decimals),
+    asks: toRows(asks, barMaxTotal, decimals).reverse(),
+    bids: toRows(bids, barMaxTotal, decimals),
     ...projectSpread(book, decimals),
   }
 }
