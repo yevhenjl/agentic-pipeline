@@ -2,7 +2,9 @@
 """pilot-log: fill a task's row in the summary table of .ai/pilot-log.md.
 
 Derived from git (fills only empty cells, otherwise reports the difference):
-  start/end time, force-status count, spec amendments after approve.
+  start/end time, force-status count, spec amendments after approve (counted
+  as commits: pass --amend when one commit holds several). The end is the
+  `done` commit; if done came long after the retro, pass --end.
 Derived from Claude Code transcripts in ~/.claude/projects (worktree sessions):
   your turns (best effort: slash commands count, tool results, skill
   expansions, local commands like /usage and /clear do not).
@@ -179,6 +181,7 @@ def main():
     ap.add_argument("--usage-after", help="e.g. 80%%")
     ap.add_argument("--interventions")
     ap.add_argument("--false-done")
+    ap.add_argument("--amend", help="spec amendments; git counts commits, one commit may hold several")
     ap.add_argument("--findings", help='e.g. "S 7 (1) / Sp 8 (5)"')
     ap.add_argument("--recall", help="e.g. 5/6")
     ap.add_argument("--no-transcripts", action="store_true")
@@ -241,7 +244,7 @@ def main():
     put("usage", a.usage_after, True, 1)
     put("turns", a.turns or derived.get("turns"), bool(a.turns))
     put("force", derived.get("force"), False)
-    put("amend", derived.get("amend"), False)
+    put("amend", a.amend or derived.get("amend"), bool(a.amend))
     put("interventions", a.interventions, True)
     put("false_done", a.false_done, True)
     put("findings", a.findings, True)
@@ -256,7 +259,7 @@ def main():
     if empty:
         print("Пусто: " + ", ".join(empty))
 
-    timeline = [c for c in commits if re.match(r"chore\(%s\): (start|status |force status|done)" % re.escape(tid), c[2])]
+    timeline = [c for c in commits if re.match(r"(chore\(%s\): (start|status |force status|done)|docs\(%s\): retro$)" % (re.escape(tid), re.escape(tid)), c[2])]
     if timeline:
         print("Этапы по git (для таблицы «По этапам»):")
         for _, hhmm, subj in timeline:
