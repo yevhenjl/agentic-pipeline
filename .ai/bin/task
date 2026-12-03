@@ -77,6 +77,12 @@ inject() {
   echo; echo "<!-- BEGIN $1 -->"; strip_frontmatter "$f"; echo "<!-- END $1 -->"
 }
 
+inject_agent() {
+  local f=".claude/agents/$1.md"
+  [ -f "$f" ] || die "нет $f"
+  echo; echo "<!-- BEGIN agent $1 -->"; strip_frontmatter "$f"; echo "<!-- END agent $1 -->"
+}
+
 spec_ref() { # что передать в /code-review как спеку
   if [ "$TIER" = "T1" ]; then echo "$TF $DEC"; else echo "$(get_field "$TF" Spec)"; fi
 }
@@ -107,19 +113,114 @@ is_unblocked() {
   done; return 0
 }
 
+# ---------- параллельные тикеты: worktree на тикет ----------
+# Тикет NN берётся в работу командой claim: ветка <ветка задачи>--tNN от HEAD задачи и
+# worktree .ai/worktrees/<ID>-tNN внутри worktree задачи (внутри папки проекта, чтобы
+# acceptEdits и хуки Claude Code работали без запросов). Наличие ветки тикета = lease.
+# Implementer в конце вливает ветку задачи к себе (sync), поэтому land — всегда fast-forward.
+
+WT_REL=".ai/worktrees"; RUN_REL=".ai/run"; LEASE_REL=".ai/run/implement.lease"
+
+ticket_branch_num() { local b; b="$(git branch --show-current)"; case "$b" in *--t[0-9][0-9]) echo "${b##*--t}" ;; esac; }
+task_branch() { git branch --show-current | sed 's/--t[0-9][0-9]$//'; }
+in_task_worktree() { [ -z "$(ticket_branch_num)" ] || die "это worktree тикета $(ticket_branch_num): команду запускает основная сессия из worktree задачи"; }
+tbr_of() { echo "$(task_branch)--t$1"; }
+twt_of() { echo "$ROOT/$WT_REL/$ID-t$1"; }
+leased() { git show-ref --verify --quiet "refs/heads/$(tbr_of "$1")"; }
+leased_nums() { git for-each-ref --format='%(refname:short)' "refs/heads/$(task_branch)--t*" | sed 's/.*--t//'; }
+leased_is_done() { # NN file: тикет done в своей ветке?
+  [ "$(git show "$(tbr_of "$1"):$2" 2>/dev/null | sed -n 's/^\*\*Status:\*\*[[:space:]]*//p' | head -1 | tr -d ' ')" = "done" ]
+}
+in_set() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
+
+ticket_state() { # done | leased | building | ready | blocked
+  local f="$1" s; s="$(ticket_status "$f")"
+  [ "$s" = "done" ] && { echo done; return; }
+  leased "$(ticket_num "$f")" && { echo leased; return; }
+  [ "$s" = "in-progress" ] && { echo building; return; }   # строится прямо в worktree задачи (--here или прежний способ)
+  is_unblocked "$f" && { echo ready; return; }
+  echo blocked
+}
+
+frontier_nums() { local f; for f in $(ticket_files); do [ "$(ticket_state "$f")" = "ready" ] && ticket_num "$f"; done; true; }
+undone_nums() { local f; for f in $(ticket_files); do [ "$(ticket_status "$f")" = "done" ] || ticket_num "$f"; done; true; }
+building_nums() { local f; for f in $(ticket_files); do [ "$(ticket_state "$f")" = "building" ] && ticket_num "$f"; done; true; }
+
 tickets_summary() {
-  local f; for f in $(ticket_files); do
-    printf '  %s  %-15s %s\n' "$(ticket_num "$f")" "$(ticket_status "$f")" "$(sed -n '1s/^# //p' "$f")"
+  local f n st lab
+  for f in $(ticket_files); do
+    n="$(ticket_num "$f")"; st="$(ticket_state "$f")"; lab="$st"
+    case "$st" in
+      leased)   lab="in-progress (worktree тикета)"; leased_is_done "$n" "$f" && lab="done в ветке тикета, ждёт land" ;;
+      building) lab="in-progress (worktree задачи)" ;;
+      ready)    lab="ready" ;;
+      blocked)  lab="blocked by $(echo $(ticket_blockers "$f"))" ;;
+    esac
+    printf '  %s  %-32s %s\n' "$n" "$lab" "$(sed -n '1s/^# //p' "$f")"
   done
 }
 
-pick_ticket() { # печатает путь тикета, который брать сейчас
-  local f
-  for f in $(ticket_files); do [ "$(ticket_status "$f")" = "in-progress" ] && { echo "$f"; return 0; }; done
+print_waves() { # прогноз: волны графа от текущего состояния; done и взятые в работу считаются закрытыми
+  local f n b st all k=0 maxw=0 cnt closed="" inwork="" rest="" wave new
   for f in $(ticket_files); do
-    [ "$(ticket_status "$f")" = "ready-for-agent" ] && is_unblocked "$f" && { echo "$f"; return 0; }
+    n="$(ticket_num "$f")"; st="$(ticket_state "$f")"
+    case "$st" in done) closed="$closed $n" ;; leased|building) inwork="$inwork $n" ;; *) rest="$rest $n" ;; esac
   done
-  return 0
+  closed="$closed $inwork"
+  [ -z "$inwork" ] || echo "  в работе:$inwork"
+  while [ -n "$(echo $rest)" ]; do
+    k=$((k+1)); wave=""
+    for n in $rest; do
+      all=1; for b in $(ticket_blockers "$(ticket_by_num "$n")"); do in_set "$b" "$closed" || { all=0; break; }; done
+      [ $all -eq 1 ] && wave="$wave $n"
+    done
+    [ -n "$wave" ] || { echo "  ⚠️ цикл или ссылка на несуществующий тикет среди:$rest"; break; }
+    cnt="$(echo $wave | wc -w | tr -d ' ')"; [ "$cnt" -gt "$maxw" ] && maxw="$cnt"
+    echo "  волна $k:$wave"
+    closed="$closed $wave"; new=""; for n in $rest; do in_set "$n" "$wave" || new="$new $n"; done; rest="$new"
+  done
+  echo "MAX_PARALLEL: $maxw"
+}
+
+tickets_report() {
+  local n
+  echo "TICKETS:"; tickets_summary
+  echo "FRONTIER: $(echo $(frontier_nums))"
+  echo "LEASED: $(echo $(leased_nums))"
+  for n in $(leased_nums); do
+    echo "  $n  worktree $(twt_of "$n")  коммитов: $(git rev-list --count "HEAD..$(tbr_of "$n")")"
+  done
+  echo "WAVES:"; print_waves
+}
+
+lease_active() { [ -f "$ROOT/$LEASE_REL" ]; }
+lease_get() { sed -n "s/.*$1=\([^ ]*\).*/\1/p" "$ROOT/$LEASE_REL" | head -1; }
+
+assert_no_runs() { # перед review и done: никто не пишет код
+  local l; l="$(echo $(leased_nums))"
+  [ -z "$l" ] || die "тикеты ещё в worktree: $l — дождись implementer и .ai/bin/task land NN (или drop NN)"
+  ! lease_active || die "implementer ещё работает ($(cat "$ROOT/$LEASE_REL")) — дождись отчёта, затем .ai/bin/task release"
+}
+
+copy_tree() { # src dst: clone на APFS (macOS), reflink на Linux, иначе обычная копия
+  local dst="${2:?}"
+  rm -rf "$dst"; cp -cR "$1" "$dst" 2>/dev/null && return 0
+  rm -rf "$dst"; cp -R --reflink=auto "$1" "$dst" 2>/dev/null && return 0
+  rm -rf "$dst"; cp -R "$1" "$dst"
+}
+
+prepare_worktree() { # зависимости, которых нет в git: без них commit-msg и verify не работают
+  local wt="$1"
+  if [ -f "$wt/frontend/package.json" ]; then
+    if [ -d frontend/node_modules ]; then
+      copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в worktree тикета"
+    elif ( cd "$wt/frontend" && npm ci --prefer-offline --no-audit --no-fund >/dev/null 2>&1 ); then ok "npm ci в $wt/frontend"
+    else echo "⚠️ npm ci не прошёл: выполни (cd \"$wt/frontend\" && npm ci), иначе commit-msg не пустит коммиты во frontend/"
+    fi
+  fi
+  if [ -f "$wt/backend/pyproject.toml" ] && command -v uv >/dev/null 2>&1; then
+    ( cd "$wt/backend" && uv sync -q >/dev/null 2>&1 ) && ok "uv sync в $wt/backend" || echo "⚠️ uv sync не прошёл в $wt/backend"
+  fi
 }
 
 grill_docs() { echo "$DEC" GLOSSARY.md docs/adr; }
@@ -189,6 +290,7 @@ cmd_pre() {
       [ "$(breakdown)" = "tickets" ] && echo "TICKETS_DIR: $(tickets_dir)"
       ;;
     implement)
+      in_task_worktree
       local mode; mode="$(breakdown)"
       if [ "$mode" = "none" ]; then
         require_status "$TF" grilling in-progress
@@ -209,25 +311,17 @@ cmd_pre() {
       echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
       [ "$mode" = "none" ] || { echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"; }
       if [ "$mode" = "tickets" ]; then
-        local t; t="$(pick_ticket || true)"
-        if [ -z "$t" ]; then
-          echo "TICKETS:"; tickets_summary
-          if [ -z "$(for f in $(ticket_files); do [ "$(ticket_status "$f")" = "done" ] || echo x; done; true)" ]; then
-            die "все тикеты done — дальше /task-review"
-          fi
+        tickets_report
+        [ -n "$(undone_nums)" ] || die "все тикеты done — дальше /task-review"
+        if [ -z "$(frontier_nums)" ] && [ -z "$(leased_nums)" ] && [ -z "$(building_nums)" ]; then
           die "нет разблокированных тикетов (проверь Blocked by)"
         fi
-        if [ "$(ticket_status "$t")" = "in-progress" ]; then
-          echo "⚠️ тикет $(ticket_num "$t") остался in-progress с прошлого запуска — продолжаем его"
-        else
-          set_ticket_status "$t" in-progress; commit_paths "chore($ID): start ticket $(ticket_num "$t")" "$t" || true
-        fi
-        echo "TICKET_FILE: $t"
-        echo "TICKETS:"; tickets_summary
       fi
+      if lease_active; then echo "LEASE: $(cat "$ROOT/$LEASE_REL")"; else echo "LEASE: none"; fi
       ;;
     review)
       require_status "$TF" in-progress review
+      in_task_worktree; assert_no_runs
       if [ "$(breakdown)" = "tickets" ]; then
         local left; left="$(for f in $(ticket_files); do [ "$(ticket_status "$f")" = "done" ] || basename "$f"; done; true)"
         [ -z "$left" ] || { tickets_summary; die "не все тикеты done: $(echo $left) — запусти /task-implement ещё раз"; }
@@ -258,20 +352,166 @@ cmd_pre() {
 cmd_brief() { # для implementer: что строить сейчас; ничего не меняет
   load
   require_status "$TF" in-progress review   # review: implementer fixing review findings
-  local mode; mode="$(breakdown)"
-  echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"
+  local mode n=""; mode="$(breakdown)"
+  echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"; echo "WORKTREE: $ROOT"
   echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
   [ "$mode" = "none" ] || { echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"; }
-  if [ "$mode" = "tickets" ]; then
-    local t="" f
-    for f in $(ticket_files); do [ "$(ticket_status "$f")" = "in-progress" ] && { t="$f"; break; }; done
-    [ -n "$t" ] || die "нет тикета в статусе in-progress — пользователь должен запустить /task-implement"
-    echo "TICKET_FILE: $t"
+  if [ "$mode" = "tickets" ] && [ "$STATUS" = "in-progress" ]; then
+    n="$(ticket_branch_num)"
+    if [ -z "$n" ] && [ -s "$ROOT/$RUN_REL/here" ]; then n="$(cat "$ROOT/$RUN_REL/here")"; fi
+    [ -n "$n" ] || die "не знаю, какой тикет строить: работай в worktree тикета (его создаёт .ai/bin/task claim) или через /task-implement --here"
+    echo "TICKET_FILE: $(ticket_by_num "$n")"
+    if [ -n "$(ticket_branch_num)" ]; then
+      echo "TASK_BRANCH: $(task_branch)"
+      echo "PARALLEL: other implementers may be building other tickets in their own worktrees; never touch files outside WORKTREE"
+      echo "FINISH: commit everything → .ai/bin/task sync → .ai/bin/task verify → report"
+      echo "COMMITS_SO_FAR:"; git log --oneline "$(task_branch)..HEAD" | sed 's/^/  /'
+    fi
   fi
   if [ "$mode" = "tasks" ]; then
     echo; echo "## spec-kit instructions (BREAKDOWN = tasks)"
     inject speckit-implement; inject speckit-converge
   fi
+}
+
+# ---------- запуск implementer: claim/land (тикеты), lease/release (одиночный), here ----------
+
+num_arg() { case "${1:-}" in [0-9][0-9]) echo "$1" ;; *) die "нужен двузначный номер тикета, например 01" ;; esac; }
+
+clear_run_files() { # снять lease и маркер --here
+  local d="${ROOT:?}/.ai/run"
+  rm -f "$d/implement.lease" "$d/here"
+}
+
+cmd_claim() { # NN: взять тикет в работу — ветка и worktree от HEAD задачи
+  load; [ "$(breakdown)" = "tickets" ] || die "claim — только для Breakdown: tickets"
+  in_task_worktree; require_status "$TF" in-progress
+  local n f st tbr wt; n="$(num_arg "${1:-}")"
+  ! lease_active || die "идёт запуск в worktree задачи ($(cat "$ROOT/$LEASE_REL")) — claim с ним не совмещается"
+  [ -z "$(git status --porcelain)" ] || die "в worktree задачи незакоммиченные изменения — claim ветвится от HEAD"
+  f="$(ticket_by_num "$n")"; [ -n "$f" ] || die "нет тикета $n в $(tickets_dir)"
+  st="$(ticket_state "$f")"; [ "$st" = "ready" ] || die "тикет $n: $st, а нужен ready (разблокирован и не взят)"
+  tbr="$(tbr_of "$n")"; wt="$(twt_of "$n")"
+  [ ! -e "$wt" ] || die "$wt уже существует — разберись или .ai/bin/task drop $n"
+  mkdir -p "$ROOT/$WT_REL"
+  git worktree add -q -b "$tbr" "$wt" HEAD
+  prepare_worktree "$wt"
+  ok "тикет $n взят: ветка $tbr"
+  echo "TICKET: $n"; echo "WORKTREE: $wt"; echo "BRANCH: $tbr"; echo "TICKET_FILE: $f"
+}
+
+cmd_sync() { # в worktree тикета: влить текущую ветку задачи, чтобы land был fast-forward
+  load; local n tb; n="$(ticket_branch_num)"
+  [ -n "$n" ] || die "sync запускают в worktree тикета"
+  [ -z "$(git status --porcelain)" ] || die "сначала закоммить изменения (git status не пуст)"
+  tb="$(task_branch)"
+  if git merge-base --is-ancestor "$tb" HEAD; then ok "SYNCED: ветка тикета уже содержит $tb"; return 0; fi
+  if git merge -q --no-edit -m "merge($ID): sync ticket $n with $tb" "$tb"; then
+    ok "SYNCED: влил $tb в ветку тикета — теперь .ai/bin/task verify"
+  else
+    echo "CONFLICTS:"; git diff --name-only --diff-filter=U | sed 's/^/  /'
+    die "конфликт при вливании $tb: разреши файлы (сохрани поведение обеих сторон), git add, git commit --no-edit, затем .ai/bin/task verify"
+  fi
+}
+
+cmd_land() { # NN: verify в worktree тикета, fast-forward в ветку задачи, убрать worktree
+  load; [ "$(breakdown)" = "tickets" ] || die "land — только для Breakdown: tickets"
+  in_task_worktree
+  local n f tbr wt rc out; n="$(num_arg "${1:-}")"
+  f="$(ticket_by_num "$n")"; tbr="$(tbr_of "$n")"; wt="$(twt_of "$n")"
+  leased "$n" || die "у тикета $n нет ветки $tbr — нечего landить"
+  [ -z "$(git status --porcelain)" ] || die "в worktree задачи незакоммиченные изменения"
+  if [ -d "$wt" ] && [ -n "$(git -C "$wt" status --porcelain)" ]; then
+    die "NOT_COMMITTED $n: в $wt незакоммиченные изменения или незавершённый merge — implementer должен закончить и закоммитить"
+  fi
+  leased_is_done "$n" "$f" || die "NOT_DONE $n: в ветке $tbr тикет не в статусе done — смотри отчёт implementer"
+  git merge-base --is-ancestor HEAD "$tbr" || die "RESYNC $n: ветка задачи ушла вперёд (landed другие тикеты). Implementer тикета: cd \"$wt\" && .ai/bin/task sync, затем verify; потом land снова"
+  if [ -d "$wt" ]; then
+    set +e; out="$(cd "$wt" && ./.ai/bin/task verify 2>&1)"; rc=$?; set -e
+    echo "$out" | tail -n 40
+    [ $rc -eq 0 ] || die "VERIFY_FAIL $n: verify в worktree тикета красный — верни тикет implementer"
+  else
+    echo "⚠️ worktree $wt нет — verify пропущен, его сделает /task-review"
+  fi
+  git merge -q --ff-only "$tbr"
+  if [ -d "$wt" ]; then git worktree remove "$wt" || git worktree remove --force "$wt"; fi
+  git worktree prune; git branch -q -d "$tbr"
+  ok "LANDED $n: ветка задачи → $(git log -1 --format='%h %s')"
+  tickets_report
+  if [ -z "$(undone_nums)" ]; then echo "ALL_DONE: все тикеты done — дальше /task-review"; fi
+}
+
+cmd_drop() { # NN [--force]: освободить тикет без land
+  load; in_task_worktree
+  local n tbr wt ahead; n="$(num_arg "${1:-}")"; tbr="$(tbr_of "$n")"; wt="$(twt_of "$n")"
+  leased "$n" || die "у тикета $n нет ветки $tbr"
+  ahead="$(git rev-list --count "HEAD..$tbr")"
+  [ "$ahead" = "0" ] || [ "${2:-}" = "--force" ] || die "в $tbr $ahead коммитов, они пропадут. Если точно: .ai/bin/task drop $n --force"
+  if [ -d "$wt" ]; then git worktree remove --force "$wt"; fi
+  git worktree prune; git branch -q -D "$tbr"
+  ok "тикет $n освобождён (отметь в pilot-log)"
+}
+
+cmd_reopen() { # NN: тикет in-progress в worktree задачи (прерванный --here или прежний способ) → снова ready
+  load; in_task_worktree
+  local n f; n="$(num_arg "${1:-}")"; f="$(ticket_by_num "$n")"; [ -n "$f" ] || die "нет тикета $n"
+  [ "$(ticket_state "$f")" = "building" ] || die "тикет $n: $(ticket_state "$f"), reopen нужен только для in-progress в worktree задачи"
+  ! lease_active || die "идёт запуск в worktree задачи ($(cat "$ROOT/$LEASE_REL")) — сначала его отчёт и .ai/bin/task release"
+  set_ticket_status "$f" ready-for-agent
+  commit_paths "chore($ID): reopen ticket $n" "$f" || true
+  ok "тикет $n снова в очереди; его коммиты остаются на ветке задачи"
+}
+
+take_lease() { # mode [--resume]
+  if lease_active; then
+    [ "${2:-}" = "--resume" ] || die "implementer уже запущен ($(cat "$ROOT/$LEASE_REL")). Если он ещё работает — дождись его отчёта. Если сессия закрывалась и он не закончил — /task-implement --resume"
+    ok "продолжаю прежний запуск ($(cat "$ROOT/$LEASE_REL"))"; return 0
+  fi
+  mkdir -p "$ROOT/$RUN_REL"
+  printf 'since=%s mode=%s base=%s\n' "$(date '+%H:%M')" "$1" "$(git rev-parse --short HEAD)" > "$ROOT/$LEASE_REL"
+}
+
+cmd_lease() { # [--resume]: один implementer в worktree задачи (tasks, none, фиксы review)
+  load; in_task_worktree; require_status "$TF" in-progress review
+  if [ "$(breakdown)" = "tickets" ] && [ "$STATUS" = "in-progress" ]; then die "в режиме тикетов implementer берёт тикет через claim"; fi
+  [ -z "$(echo $(leased_nums))" ] || die "тикеты ещё в worktree: $(echo $(leased_nums))"
+  take_lease background "${1:-}"
+  ok "LEASE: $(cat "$ROOT/$LEASE_REL")"
+}
+
+cmd_here() { # [--resume]: implement в основной сессии текущей моделью
+  load; in_task_worktree; require_status "$TF" in-progress review
+  [ -z "$(echo $(leased_nums))" ] || die "implementer работают в worktree тикетов ($(echo $(leased_nums))) — --here с ними не совмещается"
+  take_lease here "${1:-}"
+  : > "$ROOT/$RUN_REL/here"   # пока файл есть, .ai/bin/guard-code-edits пускает основную сессию в backend/ и frontend/
+  if [ "$(breakdown)" = "tickets" ] && [ "$STATUS" = "in-progress" ]; then
+    local n; n="$(echo $(building_nums) | awk '{print $1}')"
+    if [ -z "$n" ]; then
+      n="$(echo $(frontier_nums) | awk '{print $1}')"
+      [ -n "$n" ] || { clear_run_files; die "нет разблокированных тикетов"; }
+      set_ticket_status "$(ticket_by_num "$n")" in-progress
+      commit_paths "chore($ID): start ticket $n (here)" "$(ticket_by_num "$n")" || true
+    fi
+    echo "$n" > "$ROOT/$RUN_REL/here"
+  fi
+  echo "MODE: here (implement in this session with the current model)"
+  cmd_brief
+  echo; echo "## Implementer rules — in --here mode you follow them yourself"; inject_agent implementer
+}
+
+cmd_release() { # снять lease после отчёта implementer или конца --here
+  load; in_task_worktree
+  lease_active || { echo "LEASE: none — нечего снимать"; return 0; }
+  local base mode n; base="$(lease_get base)"; mode="$(lease_get mode)"
+  if [ "$mode" = "here" ] && [ -s "$ROOT/$RUN_REL/here" ]; then
+    n="$(cat "$ROOT/$RUN_REL/here")"
+    [ "$(ticket_status "$(ticket_by_num "$n")")" = "done" ] || echo "⚠️ тикет $n не в статусе done — следующий /task-implement --here продолжит его"
+  fi
+  clear_run_files
+  ok "lease снят ($mode)"
+  [ -z "$(git status --porcelain)" ] || { echo "⚠️ незакоммиченные изменения:"; git status --short | sed 's/^/   /'; }
+  echo "COMMITS:"; git log --oneline "$base..HEAD" | sed 's/^/  /'
+  if [ "$(breakdown)" = "tickets" ] && [ "$STATUS" = "in-progress" ]; then tickets_report; fi
 }
 
 cmd_approve() {
@@ -301,6 +541,7 @@ cmd_approve() {
 cmd_done() {
   load
   require_status "$TF" review
+  in_task_worktree; assert_no_runs
   grep -q "^### Retro $ID" .ai/pilot-log.md || die "нет блока '### Retro $ID' в .ai/pilot-log.md — запусти /task-retro"
   commit_paths "docs($ID): retro" .ai/pilot-log.md || true
   verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
@@ -345,6 +586,15 @@ case "${1:-}" in
   pre)     shift; cmd_pre "$@" ;;
   approve) cmd_approve ;;
   brief)   cmd_brief ;;
+  claim)   shift; cmd_claim "$@" ;;
+  land)    shift; cmd_land "$@" ;;
+  sync)    cmd_sync ;;
+  drop)    shift; cmd_drop "$@" ;;
+  lease)   shift; cmd_lease "$@" ;;
+  here)    shift; cmd_here "$@" ;;
+  release) cmd_release ;;
+  reopen)  shift; cmd_reopen "$@" ;;
+  waves)   load; tickets_report ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
   done)    cmd_done ;;
   cleanup) shift; cmd_cleanup "$@" ;;
@@ -361,7 +611,11 @@ case "${1:-}" in
   verify           тесты и линтеры
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
-Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief, inject*.
+  waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL
+  drop NN [--force]  освободить тикет без land (удалит его worktree и ветку)
+  reopen NN        вернуть в очередь тикет, застрявший in-progress в worktree задачи
+Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief,
+claim NN, land NN, sync, lease, here, release, inject*.
 EOF
      ;;
 esac

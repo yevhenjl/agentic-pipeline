@@ -24,8 +24,13 @@ skills:
 commands: "/grill-with-docs, /task-specify, /task-approve, /task-plan, /task-implement, /task-review, /task-retro, /task-done; движок .ai/bin/task"
 breakdown_default: { T1: none, T2: tasks, T3: tickets }   # переопределяется строкой Breakdown: в задаче
 models:
-  main: opus                 # grill, specify, plan, review
-  implementer: sonnet        # .claude/agents/implementer.md, /task-implement вызывает его через Agent tool; правки backend/ и frontend/ вне него блокирует хук .ai/bin/guard-code-edits
+  main: opus                 # grill, specify, plan, review; implement только с /task-implement --here
+  implementer: sonnet        # .claude/agents/implementer.md, /task-implement запускает его в фоне через Agent tool; правки backend/ и frontend/ вне него блокирует хук .ai/bin/guard-code-edits
+implement:
+  default: background        # --here: в основной сессии текущей моделью
+  parallel_default: 2        # тикеты: сколько implementer одновременно; /task-implement спрашивает, -j N — не спрашивать
+  ticket_worktrees: .ai/worktrees/{task}-t{NN}   # ветка {branch}--t{NN}; claim / sync / land / drop в .ai/bin/task
+  land: fast-forward after verify                # implementer делает task sync перед отчётом
 
 tiers:
   T1:

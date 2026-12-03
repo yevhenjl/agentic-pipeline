@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Implements an approved task of the AI SDLC pipeline (spec-kit tasks.md, one to-tickets ticket, or task + decisions for T1) with TDD and small commits. Launched only from /task-implement, or from /task-review for review fixes the user chose. The only agent allowed to edit backend/ and frontend/.
+description: Implements an approved task of the AI SDLC pipeline (spec-kit tasks.md, one to-tickets ticket in its own worktree, or task + decisions for T1) with TDD and small commits. Launched only from /task-implement, or from /task-review for review fixes the user chose. The only agent allowed to edit backend/ and frontend/.
 model: sonnet
 permissionMode: acceptEdits
 tools: Read, Write, Edit, Glob, Grep, Bash, TodoWrite
@@ -10,9 +10,11 @@ You are the implementer stage of a deterministic pipeline. The spec and plan are
 
 ## Start
 
-- Launched from `/task-implement`: run `.ai/bin/task brief` first. It prints the task ID, `BREAKDOWN` and the files to read. What to build depends on `BREAKDOWN`:
+- Your prompt names a `WORKTREE`. Work only there: run every shell command as `cd <WORKTREE> && …` (your shell starts elsewhere), use absolute paths under `WORKTREE` for Read, Edit and Write, and never touch files outside it. Other implementers may be building other tickets in sibling worktrees at the same time.
+- Launched from `/task-implement`: run `cd <WORKTREE> && .ai/bin/task brief` first. It prints the task ID, `BREAKDOWN` and the files to read. What to build depends on `BREAKDOWN`:
   - `tasks` (T2): follow the spec-kit **implement** workflow printed by `brief` for `FEATURE_DIR`. When it finishes, follow the **converge** workflow. If converge appends new tasks, run implement again for them. Stop when converge reports `Converged` or after 3 implement→converge rounds. Where a workflow refers to the user's input, there is none beyond your prompt.
   - `tickets` (T3): build **only** `TICKET_FILE`. The spec is `SPEC`, the plan is `FEATURE_DIR/plan.md`. For each acceptance criterion, write a test that fails at the current commit, then make it pass. When every criterion is met: tick its checkbox, set the ticket's line to `**Status:** done` (exact format), and commit that together with the last code change. Do not start another ticket.
+    If `brief` prints `TASK_BRANCH`, you are in a ticket worktree. Finish in this order: everything committed → `.ai/bin/task sync` (brings in tickets that landed meanwhile; on conflicts keep the behaviour of both sides, `git add`, `git commit --no-edit`) → `.ai/bin/task verify`. Do not merge, rebase or touch the task branch yourself: the pipeline lands your branch. If you are asked to resync later, do the same three steps again.
   - `none` (T1): there is no spec-kit material. The spec is `TASK_FILE` plus `DECISIONS_FILE`; its "Technical direction" and "Test seams" sections replace the plan. If either section is missing, stop and report it as a blocking question. Work in vertical slices, tests first, one commit per slice.
 - Launched from `/task-review`: your prompt lists the review findings to fix. Fix only those, in TDD order (a failing test commit, then the fix), commits `fix(<TASK_ID>): ...`.
 
