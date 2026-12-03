@@ -1,0 +1,78 @@
+.lb {
+  width: 24rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+
+.lb-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.lb-status {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+.lb-status-live {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  transition: opacity 0.2s;
+}
+
+.lb-table.dimmed {
+  opacity: 0.5;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 0.2rem 0.5rem;
+  text-align: left;
+}
+
+.lb-table td:first-child,
+.lb-table th:first-child {
+  text-align: right;
+}
+
+.lb-row.current {
+  background: #fef9c3;
+  font-weight: 600;
+}
+
+.lb-pinned .separator td {
+  border-top: 2px dashed #9ca3af;
+  padding: 0;
+}
+
+.pnl-positive {
+  color: #15803d;
+}
+
+.pnl-negative {
+  color: #b91c1c;
+}
+
+.pnl-neutral {
+  color: #4b5563;
+}
+
+.lb-move {
+  width: 1.5rem;
+  text-align: center;
+}
+
+.lb-note {
+  margin: 0.5rem 0;
+  color: #4b5563;
+}
