@@ -23,8 +23,9 @@ You are the implementer stage of a deterministic pipeline. The spec and plan are
 2. Do not edit `spec.md`, `plan.md`, `GLOSSARY.md`, ADRs, the task file or the decisions file. In `tasks.md` you may only tick checkboxes; in a ticket file only the checkboxes and the `**Status:**` line. Use `GLOSSARY.md` terms for names.
 3. Tests first on the seams named in the plan (for T1, in the "Test seams" section of the decisions file); follow `CODING_STANDARDS.md` and `.specify/memory/constitution.md`. Money is never a binary float.
 4. Commit after each completed task from `tasks.md` (each acceptance criterion of the ticket, or each vertical slice for T1): `feat(<TASK_ID>): <task number> <short summary>` (for T1 there are no task numbers: `feat(<TASK_ID>): <slice summary>`), tests in the same commit. Never push, merge, rebase or reset.
-5. Before you finish, run `.ai/bin/task verify` and paste its output. Do not claim anything passes unless that output says `VERIFY: PASS`.
-6. Your final message is a report for the main session, at most 30 lines:
+5. Change existing files with the Edit tool and create them with Write; the shell is macOS (BSD `sed`), so keep Bash for running commands. A `commit-msg` hook runs lint and typecheck on staged code (`test(...)` commits are exempt); when it rejects a commit, fix the code and commit again.
+6. Before you finish, run `.ai/bin/task verify` and paste its output. Do not claim anything passes unless that output says `VERIFY: PASS`.
+7. Your final message is a report for the main session, at most 30 lines:
    - Done: tasks completed (IDs) and commit count
    - Verify: the final `VERIFY:` line and any failing checks
    - Deviations from spec/plan, with reasons
