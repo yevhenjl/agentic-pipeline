@@ -30,14 +30,14 @@ function harness(prices = new PriceBook()): Harness {
 /** A body source that reports how many times it was read. */
 function command(
   body: unknown,
-  key: string | undefined = KEY,
+  key: string | null = KEY,
   userId = 'alice',
 ): CreateAlertCommand & { readonly reads: { count: number } } {
   const reads = { count: 0 }
   const text = typeof body === 'string' ? body : JSON.stringify(body)
   return {
     userId,
-    idempotencyKey: key,
+    idempotencyKey: key ?? undefined,
     reads,
     readBody: (limit) => {
       reads.count += 1
@@ -46,7 +46,7 @@ function command(
   }
 }
 
-async function post(h: Harness, body: unknown, key: string | undefined = KEY, userId = 'alice') {
+async function post(h: Harness, body: unknown, key: string | null = KEY, userId = 'alice') {
   return createAlert(command(body, key, userId), h.deps(userId))
 }
 
@@ -89,7 +89,7 @@ describe('createAlert: success', () => {
 })
 
 describe('createAlert: FR-019 order of checks', () => {
-  test.each([undefined, '', 'short12', 'has space ok', 'x'.repeat(65)])(
+  test.each([null, '', 'short12', 'has space ok', 'x'.repeat(65)])(
     'key %p → 400 idempotency_key_required, before the body is read',
     async (key) => {
       const h = harness()
@@ -214,7 +214,7 @@ describe('createAlert: idempotency', () => {
     const h = harness()
     await post(h, VALID)
     expect(await rejectionOf(post(h, { ...VALID, level: '100001' }))).toMatchObject({ status: 409, code: 'idempotency_conflict' })
-    expect(await rejectionOf(post(h, { ...VALID, note: null }))).toMatchObject({ status: 409 })
+    expect(await rejectionOf(post(h, { ...VALID, note: 'other' }))).toMatchObject({ status: 409 })
   })
 
   test('a stored level_already_crossed replays after the price moved back', async () => {
