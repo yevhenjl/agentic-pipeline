@@ -4,7 +4,7 @@ import { APP_DEPS, type AppDeps } from './common/deps'
 @Module({})
 export class AppModule {
   /** Makes the dependency object injectable everywhere (`@Inject(APP_DEPS)`) and imports the feature modules. */
-  static register(deps: AppDeps, modules: readonly Type<unknown>[]): DynamicModule {
+  static register(deps: AppDeps, modules: readonly (Type<unknown> | DynamicModule)[]): DynamicModule {
     return {
       module: AppModule,
       global: true,

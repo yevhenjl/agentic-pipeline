@@ -1,6 +1,6 @@
 import { compareScaled, formatScaled, parseScaled, retain, type Alert, type CreateAlertRequest } from '@alerts/contracts'
 import type { Clock } from '../common/clock'
-import type { LastPrice } from '../prices/price-book'
+import type { PriceSnapshot } from '../prices/price-book'
 
 export const MAX_ACTIVE_ALERTS = 20
 
@@ -25,9 +25,9 @@ export class AlertBook {
   ) {}
 
   /** Checks in FR-019 order: alert limit, price availability, level side. */
-  create(body: CreateAlertRequest, last: LastPrice | undefined): CreateResult {
+  create(body: CreateAlertRequest, last: PriceSnapshot | null): CreateResult {
     if (this.activeCount() >= MAX_ACTIVE_ALERTS) return { kind: 'rejected', code: 'alert_limit_reached' }
-    if (last === undefined) return { kind: 'rejected', code: 'price_unavailable' }
+    if (last === null) return { kind: 'rejected', code: 'price_unavailable' }
     const side = compareScaled(parseScaled(body.level), last.lastPriceScaled)
     const farSide = body.condition === 'crossing_up' ? side === 1 : side === -1
     if (!farSide) return { kind: 'rejected', code: 'level_already_crossed' }

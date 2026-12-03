@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express'
 import { UserStates } from '../src/alerts/user-states'
 import { buildApp } from '../src/build-app'
 import { boundAddress } from '../src/common/address'
+import { PriceBook } from '../src/prices/price-book'
 import { fakeClock, sequentialIds, uuid, type FakeClock } from './support/fakes'
 
 let running: NestExpressApplication | null = null
@@ -42,7 +43,7 @@ const VALID = { symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000', no
 async function start(random: () => number = () => 0): Promise<Server> {
   const clock = fakeClock()
   const logs: string[] = []
-  const app = await buildApp({ clock, newId: sequentialIds(), random }, { logger: false })
+  const app = await buildApp({ clock, newId: sequentialIds(), random }, { logger: false, priceMode: 'manual' })
   const logger: LoggerService = {
     log: (message: unknown) => logs.push(String(message)),
     warn: () => undefined,
@@ -401,6 +402,35 @@ describe('DELETE /alerts/:id (FR-020, T9)', () => {
     const reply = await server.call('DELETE', `/alerts/${id}`)
     expect(reply.status).toBe(409)
     expect(reply.json).toMatchObject({ code: 'alert_not_active' })
+  })
+})
+
+describe('one PriceBook shared by alerts and the price service (ADR-0004)', () => {
+  test('a tick ingested through the price service changes the last price that creation checks the level against', async () => {
+    const server = await start()
+    const crossingDown = { ...VALID, condition: 'crossing_down', level: '98500' }
+    // Last price is the start price 97000: a crossing_down at 98500 is already crossed.
+    expect((await server.call('POST', '/alerts', { key: 'key-00001', body: crossingDown })).status).toBe(400)
+
+    const tick = await server.call('POST', '/__test/ticks', {
+      user: null,
+      body: { symbol: 'BTCUSDT', price: '99000', ts: '2026-12-03T10:00:01.000Z' },
+    })
+    expect(tick.status).toBe(204)
+
+    // After the tick the last price is 99000: the same level is now on the far side for crossing_down ...
+    expect((await server.call('POST', '/alerts', { key: 'key-00002', body: crossingDown })).status).toBe(201)
+    // ... and a crossing_up at 98500 is the one that is already crossed.
+    const up = await server.call('POST', '/alerts', { key: 'key-00003', body: { ...VALID, level: '98500' } })
+    expect(up.status).toBe(400)
+    expect(up.json).toMatchObject({ code: 'level_already_crossed' })
+  })
+
+  test('the app has exactly one PriceBook instance', async () => {
+    const server = await start()
+    expect(server.app.get(PriceBook, { strict: false })).toBe(server.app.get(PriceBook, { strict: false }))
+    await server.call('POST', '/__test/ticks', { user: null, body: { symbol: 'ETHUSDT', price: '3600', ts: '2026-12-03T10:00:01.000Z' } })
+    expect(server.app.get(PriceBook, { strict: false }).last('ETHUSDT')?.lastPrice).toBe('3600')
   })
 })
 

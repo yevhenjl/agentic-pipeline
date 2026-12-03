@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { Alert, CreateAlertRequest } from '@alerts/contracts'
 import { fakeClock, sequentialIds, uuid } from '../../test/support/fakes'
-import type { LastPrice } from '../prices/price-book'
+import type { PriceSnapshot } from '../prices/price-book'
 import { AlertBook, MAX_ACTIVE_ALERTS } from './alert-book'
 
-const last = (price: string, scaled: bigint): LastPrice => ({ lastPrice: price, lastPriceScaled: scaled, lastTs: null })
+const last = (price: string, scaled: bigint): PriceSnapshot => ({ lastPrice: price, lastPriceScaled: scaled, lastTs: null })
 const BTC_97000 = last('97000', 9_700_000_000_000n)
 
 function up(level: string, note: string | null = null): CreateAlertRequest {
@@ -66,14 +66,14 @@ describe('AlertBook.create', () => {
 
   test('without a last price the alert is rejected as price_unavailable', () => {
     const { book } = makeBook()
-    expect(book.create(up('100000'), undefined)).toEqual({ kind: 'rejected', code: 'price_unavailable' })
+    expect(book.create(up('100000'), null)).toEqual({ kind: 'rejected', code: 'price_unavailable' })
   })
 
   test('the 21st active alert is rejected as alert_limit_reached, before price availability and level side', () => {
     const { book } = makeBook()
     for (let i = 0; i < MAX_ACTIVE_ALERTS; i += 1) expect(book.create(up('100000'), BTC_97000).kind).toBe('created')
     expect(book.create(up('100000'), BTC_97000)).toEqual({ kind: 'rejected', code: 'alert_limit_reached' })
-    expect(book.create(up('90000'), undefined)).toEqual({ kind: 'rejected', code: 'alert_limit_reached' })
+    expect(book.create(up('90000'), null)).toEqual({ kind: 'rejected', code: 'alert_limit_reached' })
     expect(book.snapshot()).toHaveLength(20)
   })
 
