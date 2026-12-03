@@ -36,6 +36,18 @@ export function errorResponse(status: number, code: string, detail: string): Res
   })
 }
 
+/** The alerts API's own answer to an id that is not a UUID v4 (US2 #12), for ids the relay does not forward. */
+export function invalidIdResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      code: 'validation_failed',
+      detail: 'Alert id must be a UUID v4',
+      issues: [{ path: 'id', message: 'Must be a UUID v4' }],
+    }),
+    { status: 422, headers: { 'content-type': JSON_CONTENT_TYPE } },
+  )
+}
+
 export function createRelay(options: RelayOptions): Relay {
   const base = options.baseUrl.replace(/\/+$/, '')
 

@@ -1,4 +1,4 @@
-import { alertPath, errorResponse } from '../../../../src/server/relay'
+import { alertPath, invalidIdResponse } from '../../../../src/server/relay'
 import { getRelay } from '../../../../src/server/upstream'
 
 export const runtime = 'nodejs'
@@ -10,6 +10,6 @@ export async function DELETE(
 ): Promise<Response> {
   const { id } = await context.params
   const path = alertPath(id)
-  if (path === null) return errorResponse(404, 'not_found', 'Not found')
+  if (path === null) return invalidIdResponse()
   return getRelay().forward(request, path)
 }
