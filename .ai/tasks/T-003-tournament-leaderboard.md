@@ -1,7 +1,7 @@
 # T-003: Лидерборд торгового турнира (fullstack)
 
 Tier: T3
-Status: planning
+Status: in-progress
 Spec: specs/002-tournament-leaderboard/spec.md
 Branch: T-003-tournament-leaderboard
 Pilot order: 3 (тяжёлый путь T3: отдельный spec-коммит, модель угроз, ADR)
