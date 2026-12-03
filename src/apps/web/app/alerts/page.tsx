@@ -1,7 +1,21 @@
+import { cookies } from 'next/headers'
 import { AlertsPage } from '../../src/alerts/AlertsPage'
+import { readUid, UID_COOKIE } from '../../src/server/identity'
+import { signIn } from './actions'
+import { SignInForm } from './sign-in'
 
 export const dynamic = 'force-dynamic'
 
-export default function Page() {
+export default async function Page() {
+  const store = await cookies()
+  // An invalid cookie is deleted by proxy.ts; the page only has to treat it as no identity.
+  if (readUid(store.get(UID_COOKIE)?.value) === null) {
+    return (
+      <main>
+        <h1>Price alerts</h1>
+        <SignInForm action={signIn} />
+      </main>
+    )
+  }
   return <AlertsPage />
 }

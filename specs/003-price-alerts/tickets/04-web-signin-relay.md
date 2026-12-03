@@ -6,12 +6,12 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Sign-in Server Action: `alice_1-x` sets cookie `uid` with `HttpOnly`, `SameSite=Lax`, `Path=/`; `a b`, empty and 65 chars → field error, no cookie.
-- [ ] `/alerts` without a valid cookie renders the "Sign in" form (UI contract names); `proxy.ts` deletes an invalid `uid` cookie on `/alerts` and `/api/alerts/*` responses.
-- [ ] Relay factory (`createRelay({fetch, baseUrl, timeoutMs})`) tests with a fake `fetch`: browser `X-User-Id` dropped; header set from a valid cookie only; no header for missing/invalid cookie; `Idempotency-Key`, `Content-Type`, `Last-Event-ID` forwarded; cookies and other headers not forwarded; body forwarded raw.
-- [ ] Upstream status, `Content-Type`, `Retry-After` and body pass through unchanged (201, 401, 409, 413, 422, 429 examples).
-- [ ] No response headers within 5 s → `504 {"code":"upstream_timeout"}`; refused/reset → `502 {"code":"upstream_unavailable"}`; bodies contain no upstream address or stack.
-- [ ] Routes: `GET`/`POST /api/alerts`, `DELETE /api/alerts/[id]`; `ALERTS_API_URL` default `http://127.0.0.1:4000`; `/api/__test/ticks` and path-traversal variants → 404.
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] Sign-in Server Action: `alice_1-x` sets cookie `uid` with `HttpOnly`, `SameSite=Lax`, `Path=/`; `a b`, empty and 65 chars → field error, no cookie.
+- [x] `/alerts` without a valid cookie renders the "Sign in" form (UI contract names); `proxy.ts` deletes an invalid `uid` cookie on `/alerts` and `/api/alerts/*` responses.
+- [x] Relay factory (`createRelay({fetch, baseUrl, timeoutMs})`) tests with a fake `fetch`: browser `X-User-Id` dropped; header set from a valid cookie only; no header for missing/invalid cookie; `Idempotency-Key`, `Content-Type`, `Last-Event-ID` forwarded; cookies and other headers not forwarded; body forwarded raw.
+- [x] Upstream status, `Content-Type`, `Retry-After` and body pass through unchanged (201, 401, 409, 413, 422, 429 examples).
+- [x] No response headers within 5 s → `504 {"code":"upstream_timeout"}`; refused/reset → `502 {"code":"upstream_unavailable"}`; bodies contain no upstream address or stack.
+- [x] Routes: `GET`/`POST /api/alerts`, `DELETE /api/alerts/[id]`; `ALERTS_API_URL` default `http://127.0.0.1:4000`; `/api/__test/ticks` and path-traversal variants → 404.
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.
