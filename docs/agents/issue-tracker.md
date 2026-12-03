@@ -15,6 +15,7 @@ Each task is broken down exactly one way, set by its `Breakdown:` line: `tasks` 
   - `Branch:` git branch for the work
 - Grilling output sits next to the task: `.ai/tasks/T-NNN.decisions.md`; `/grill-with-docs` also writes `GLOSSARY.md` and `docs/adr/`.
 - Commit messages carry the task ID, e.g. `feat(T-001): ...`.
+- Scenarios for checking the running app live in spec-kit's `quickstart.md` as `### T-NNN-QSn: <title>` (`[manual]` = browser check only); e2e tests carry the ID in their title. The browser check result is `specs/NNN-<slug>/verification.md` (T1: `.ai/tasks/T-NNN.verification.md`).
 
 ## When a skill says "publish to the issue tracker"
 

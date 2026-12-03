@@ -15,14 +15,17 @@ allowed-tools: Bash(.ai/bin/task *)
 Technical direction from the user: $ARGUMENTS
 
 1. Run the spec-kit **plan** workflow below for `FEATURE_DIR`. Where it refers to the user's input, use the technical direction above. `plan.md` must name the test seams (which pure functions / modules get tests first) and contain a "Scaling notes" section; infrastructure from that section is not built.
+   `quickstart.md` is the contract for checking the running app (`.ai/bin/task e2e` and the browser check in `/task-review` read it). Write each scenario under its own heading `### <TASK_ID>-QSn: <title>` with: how to provoke it (API calls with `curl`, `.ai/bin/task serve stop-backend` / `start-backend`, waits), what the user must see, and the timing. Cover the happy paths, the empty and first states, and every recovery mechanism (reconnect, retry, backoff) including the case where the first recovery attempt fails too. Add `[manual]` to the heading only for what a test cannot judge (visual quality, layout); everything else gets an e2e test.
+   If the task changes how the app is launched (entry point, env, ports), say so in `plan.md`: `.ai/serve.env` is updated in the same task.
 2. Break the work down exactly one way, according to `BREAKDOWN`. Never produce both.
-   - `tasks`: run the spec-kit **tasks** workflow (and **analyze**, if it is included below). Each test task comes before the implementation task it covers.
+   - `tasks`: run the spec-kit **tasks** workflow (and **analyze**, if it is included below). Each test task comes before the implementation task it covers. If the work changes `frontend/`, the final phase has one task per non-`[manual]` quickstart scenario: a Playwright test in `e2e/tests/` with the scenario ID in its title, after the behaviour it checks is built; and a last task "`.ai/bin/task e2e` green".
    - `tickets`: run the **to-tickets** workflow below on `spec.md` + `plan.md`, with these overrides for this repo:
      - Write one file per ticket to `TICKETS_DIR/NN-<slug>.md` (not `.scratch/`), numbered from `01`, blockers first.
      - Use the local ticket template. The `**Blocked by:**` line lists only two-digit ticket numbers (`**Blocked by:** 01, 03`) or `None`.
      - The `**Status:**` line starts as `ready-for-agent`. The pipeline script reads both lines, so keep their exact format.
      - Each ticket is a vertical slice that fits one fresh implementer session; merge tickets that are too small.
      - Do the quiz step with the user before writing files.
+     - If the work changes `frontend/`: the last ticket is "E2E: quickstart scenarios", blocked by every ticket it exercises. Acceptance criteria: one Playwright test per non-`[manual]` scenario in `e2e/tests/`, with the scenario ID in the test title; `.ai/bin/task e2e` green; `.ai/serve.env` matches the launch. Browser tests come after the behaviour works, so no other ticket writes them.
    - After writing the tickets (tickets mode only), run `.ai/bin/task waves` and show the waves and `MAX_PARALLEL`. Tickets in one wave may be built in parallel, each in its own worktree. For every pair in one wave that is likely to touch the same file (a module moved to `shared/`, `GLOSSARY.md`, `package.json`, one router, schema or type), propose either a blocking edge between them or fixing in the tickets the exact names each one adds. Apply what the user picks.
 3. Do not commit and do not write code. Finish with the generated paths and anything the user must decide, then tell the user: review, then run `/task-implement` (tickets: it asks how many implementers may run at once; `/task-implement --here` builds in this session instead).
 

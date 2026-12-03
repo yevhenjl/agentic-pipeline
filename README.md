@@ -57,7 +57,7 @@ cd ../trading-lab-T-001 && claude
 | 3 | `/task-approve` | Opus | Это и есть твоё «одобряю»: скрипт заполнит `Spec:`, `Status:` и закоммитит |
 | 4 | `/task-plan backend/ на FastAPI + uv, in-memory` | Opus | Швы для тестов, раздел Scaling notes, тесты раньше кода в `tasks.md` (для T3 — тикеты, см. ниже) |
 | 5 | `/task-implement` | **Sonnet** (субагент `implementer`, в фоне) | Отчёт субагента: что сделано, verify, отклонения, вопросы. Пока он работает, можно говорить с основной сессией, но не запускать другие этапы. `/task-implement --here` — делать в основной сессии её моделью |
-| 6 | `/task-review` | Opus | Скрипт сам прогоняет verify. При `VERIFY: FAIL` ревью не запускается |
+| 6 | `/task-review` | Opus | Скрипт сам прогоняет verify и e2e. При `FAIL` ревью не запускается. Если задача меняет `frontend/`, основная сессия сама поднимает приложение и проверяет его в Chrome → `verification.md`. После фиксов — `/task-review --recheck` |
 | 7 | `/task-retro` | Opus | Ранжированные предложения по окружению агента. Выбери, какие применить; блок Retro в журнал агент запишет сам |
 | 8 | `/task-done` | — | Скрипт проверит retro и verify и смёржит в main |
 
@@ -70,6 +70,14 @@ Git-хуки репозитория лежат в `.githooks/` (`commit-msg` г�
 Чужие skills (spec-kit и mattpocock/skills) обновляются только скриптом. Версии лежат в `.ai/workflow.yaml` (`spec_engine.ref`, `skills.ref`, `skills.cli`, `skills.installed`). Поменяй версию, на `main` запусти `.ai/bin/upgrade`, просмотри diff, прогони конвейер и закоммить `chore(workflow): upgrade …`; в открытых worktree — `git merge main` и новая сессия. `.ai/bin/upgrade --check` ничего не меняет: проверяет, что чужие skills не правили и что обёртки `/task-*` ссылаются только на установленные skills.
 
 Полезное в терминале: `.ai/bin/task status` (статусы всех задач), `.ai/bin/task verify`, `.ai/bin/task force-status <статус>` (ручной обход ворот, с коммитом; отмечай в журнале).
+
+Посмотреть приложение самому: `.ai/bin/task serve` (backend и frontend по рецепту `.ai/serve.env`, адреса и логи в выводе), `.ai/bin/task serve stop`. E2E вручную: `.ai/bin/task e2e`; в первый раз скрипт поставит Chromium для Playwright.
+
+**Проверка запущенного приложения.** Unit-тесты не ловят то, что видно только на живом процессе. На T-003 так прошли незамеченными библиотека WebSocket, которой не было в зависимостях, и reconnect, застревавший после неудачной попытки. Поэтому для задач, меняющих `frontend/`:
+- `/task-plan` пишет сценарии в `quickstart.md` с ID `T-xxx-QSn` и добавляет последний тикет (или задачи в `tasks.md`) «E2E по сценариям»;
+- `/task-review` прогоняет `.ai/bin/task e2e` и проверяет приложение в Chrome (нужен подключённый Claude in Chrome, см. `/chrome`), результат — `verification.md` с таблицей сценариев и строкой `VERIFICATION: PASS|FAIL`;
+- `/task-done` проверяет зелёный e2e, все сценарии с e2e-тестами, `VERIFICATION: PASS` и что код не менялся после проверки.
+Ничего запускать руками не нужно: всё это делают `/task-review` и `/task-done`.
 
 После `/task-done` заполни строку сводки: `.ai/bin/pilot-log T-001 --end 23:55 --recall 5/6 --findings "S 7 (1) / Sp 8 (5)"`. Из git скрипт берёт время, force-status и поправки спеки, из транскриптов в `~/.claude/projects` — твои ходы; остальное — флагами (`--help`). Сначала можно `--dry-run`. Коммит за тобой.
 

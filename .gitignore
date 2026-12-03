@@ -23,3 +23,7 @@ CLAUDE.local.md
 # Pipeline runtime: worktree тикетов и lease implementer
 .ai/worktrees/
 .ai/run/
+
+# e2e (Playwright)
+e2e/test-results/
+e2e/playwright-report/
