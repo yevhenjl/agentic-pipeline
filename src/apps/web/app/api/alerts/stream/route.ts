@@ -1,6 +1,8 @@
+import { getRelay } from '../../../../src/server/upstream'
+
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export function GET(_request: Request): Response {
-  return new Response('stub', { status: 500 })
+export async function GET(request: Request): Promise<Response> {
+  return getRelay().forwardStream(request, '/alerts/stream')
 }

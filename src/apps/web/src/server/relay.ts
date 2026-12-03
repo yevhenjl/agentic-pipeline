@@ -39,7 +39,7 @@ export function errorResponse(status: number, code: string, detail: string): Res
 export function createRelay(options: RelayOptions): Relay {
   const base = options.baseUrl.replace(/\/+$/, '')
 
-  async function forward(request: Request, upstreamPath: string): Promise<Response> {
+  async function send(request: Request, upstreamPath: string, stream: boolean): Promise<Response> {
     const headers = new Headers()
     for (const name of FORWARDED_REQUEST_HEADERS) {
       const value = request.headers.get(name)
@@ -53,6 +53,19 @@ export function createRelay(options: RelayOptions): Relay {
     const body = hasBody ? await request.arrayBuffer() : null
 
     const controller = new AbortController()
+    if (stream) {
+      // The browser leaving closes the upstream stream too (FR-036); the listener lives as long as the request.
+      if (request.signal.aborted) controller.abort()
+      else {
+        request.signal.addEventListener(
+          'abort',
+          () => {
+            controller.abort()
+          },
+          { once: true },
+        )
+      }
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const timedOut = new Promise<'timeout'>((resolve) => {
       timer = setTimeout(() => {
@@ -80,7 +93,7 @@ export function createRelay(options: RelayOptions): Relay {
         upstream.catch(() => undefined)
         return errorResponse(504, 'upstream_timeout', 'The alerts service did not answer in time')
       }
-      return toBrowserResponse(outcome)
+      return toBrowserResponse(outcome, stream)
     } catch {
       return errorResponse(502, 'upstream_unavailable', 'The alerts service is unavailable')
     } finally {
@@ -88,18 +101,22 @@ export function createRelay(options: RelayOptions): Relay {
     }
   }
 
-  function forwardStream(_request: Request, _upstreamPath: string): Promise<Response> {
-    return Promise.resolve(errorResponse(500, 'not_implemented', 'stub'))
+  return {
+    forward: (request, upstreamPath) => send(request, upstreamPath, false),
+    forwardStream: (request, upstreamPath) => send(request, upstreamPath, true),
   }
-
-  return { forward, forwardStream }
 }
 
-function toBrowserResponse(upstream: Response): Response {
+function toBrowserResponse(upstream: Response, stream: boolean): Response {
   const headers = new Headers()
   for (const name of PASSED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name)
     if (value !== null) headers.set(name, value)
+  }
+  if (stream) {
+    // No caching, no compression, no proxy buffering: frames must reach the page as they are written.
+    headers.set('cache-control', 'no-cache, no-transform')
+    headers.set('x-accel-buffering', 'no')
   }
   return new Response(upstream.body, { status: upstream.status, headers })
 }
