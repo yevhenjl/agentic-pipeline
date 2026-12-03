@@ -4,19 +4,19 @@ import { TriggerIndex, type IndexedAlert } from './trigger-index'
 
 const scaled = parseScaled
 
-let counter = 0
+let alertSeq = 0
 function alert(
   condition: IndexedAlert['condition'],
   level: string,
   overrides: Partial<IndexedAlert> = {},
 ): IndexedAlert {
-  counter += 1
+  alertSeq += 1
   return {
-    id: `id-${String(counter).padStart(6, '0')}`,
+    id: `id-${String(alertSeq).padStart(6, '0')}`,
     symbol: 'BTCUSDT',
     condition,
     level,
-    createdAt: `2026-12-03T10:00:00.${String(counter % 1000).padStart(3, '0')}Z`,
+    createdAt: `2026-12-03T10:00:00.${String(alertSeq % 1000).padStart(3, '0')}Z`,
     ...overrides,
   }
 }
