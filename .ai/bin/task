@@ -393,19 +393,23 @@ verification_file() {
 
 e2e_tests() { ls "$ROOT"/e2e/tests/*.spec.ts 2>/dev/null || true; }
 
-run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; код 0 — PASS или SKIP
-  local required=0 missing="" id started=0 rc out
-  if git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
-  echo "## E2E ($(date '+%H:%M:%S'))"
+run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL|SKIP (E2E_SMOKE: … для smoke); код 0 — PASS или SKIP
+  # smoke: только e2e/tests/smoke.spec.ts, без контракта quickstart — его гоняет land в worktree тикета
+  local only="${1:-}" label=E2E required=0 missing="" id started=0 rc out
+  local -a specs=()
+  if [ "$only" = smoke ]; then label=E2E_SMOKE; specs=(tests/smoke.spec.ts)
+  elif git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
+  echo "## $label ($(date '+%H:%M:%S'))"
   if [ $required -eq 1 ]; then
-    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "E2E: FAIL"; return 1; }
-    [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "E2E: FAIL"; return 1; }
+    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "$label: FAIL"; return 1; }
+    [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "$label: FAIL"; return 1; }
     for id in $(qs_ids auto); do grep -rqF "$id" "$ROOT/e2e/tests" 2>/dev/null || missing="$missing $id"; done
-    [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "E2E: FAIL"; return 1; }
+    [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "$label: FAIL"; return 1; }
   fi
-  if [ -z "$(e2e_tests)" ]; then echo "E2E: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
+  if [ -z "$(e2e_tests)" ]; then echo "$label: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
+  if [ "$only" = smoke ] && [ ! -f "$ROOT/e2e/tests/smoke.spec.ts" ]; then echo "$label: SKIP (нет e2e/tests/smoke.spec.ts)"; return 0; fi
   if [ ! -d "$ROOT/e2e/node_modules" ]; then
-    ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "E2E: FAIL"; return 1; }
+    ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "$label: FAIL"; return 1; }
   fi
   # Machine-local browser settings (gitignored), e.g. E2E_BROWSER_CHANNEL=chrome on a macOS
   # that Playwright's bundled Chromium no longer supports. A channel or executable path means
@@ -413,22 +417,22 @@ run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; �
   if [ -f "$ROOT/.ai/local.env" ]; then set -a; . "$ROOT/.ai/local.env"; set +a; fi
   if [ -n "${E2E_BROWSER_CHANNEL:-}${E2E_CHROME_PATH:-}" ]; then E2E_SKIP_BROWSER_INSTALL=1; fi
   if [ "${E2E_SKIP_BROWSER_INSTALL:-0}" != "1" ]; then
-    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "E2E: FAIL"; return 1; }
+    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "$label: FAIL"; return 1; }
   fi
   serve_load
   if ! proc_alive frontend; then
-    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "E2E: FAIL"; return 1; }
+    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "$label: FAIL"; return 1; }
     started=1
   fi
   set +e
   out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$FRONTEND_PORT" APP_PATH="$APP_PATH" \
-         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test 2>&1)"
+         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test ${specs[@]+"${specs[@]}"} 2>&1)"
   rc=$?
   set -e
   echo "$out" | tail -n 30 | sed 's/^/      /'
   if [ $started -eq 1 ]; then (cmd_serve stop) >/dev/null 2>&1 || true; fi
-  if [ $rc -eq 0 ]; then echo "E2E: PASS"; return 0; fi
-  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "E2E: FAIL"; return 1
+  if [ $rc -eq 0 ]; then echo "$label: PASS"; return 0; fi
+  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "$label: FAIL"; return 1
 }
 
 commit_verification() { # файл браузерной проверки пишет /task-review (основная сессия), это не остаток implementer
@@ -641,6 +645,13 @@ cmd_land() { # NN: verify в worktree тикета, fast-forward в ветку �
     set +e; out="$(cd "$wt" && ./.ai/bin/task verify 2>&1)"; rc=$?; set -e
     echo "$out" | tail -n 40
     [ $rc -eq 0 ] || die "VERIFY_FAIL $n: verify в worktree тикета красный — верни тикет implementer"
+    # unit-тесты не запускают приложение (TestClient работает и без WebSocket-библиотеки uvicorn):
+    # тикет, который меняет код или рецепт запуска, должен поднимать приложение без ошибок в консоли
+    if [ -n "$(git diff --name-only HEAD "$tbr" -- frontend/ backend/ "$SERVE_ENV_REL")" ]; then
+      set +e; out="$(cd "$wt" && ./.ai/bin/task e2e smoke 2>&1)"; rc=$?; set -e
+      echo "$out" | tail -n 20
+      [ $rc -eq 0 ] || die "SMOKE_FAIL $n: приложение из ветки тикета не открывается чисто (e2e/tests/smoke.spec.ts) — верни тикет implementer с этим выводом"
+    fi
   else
     echo "⚠️ worktree $wt нет — verify пропущен, его сделает /task-review"
   fi
@@ -810,7 +821,7 @@ case "${1:-}" in
   reopen)  shift; cmd_reopen "$@" ;;
   waves)   load; tickets_report ;;
   serve)   shift; cmd_serve "$@" ;;
-  e2e)     run_e2e ;;
+  e2e)     shift; run_e2e "$@" ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
   done)    cmd_done ;;
   cleanup) shift; cmd_cleanup "$@" ;;
