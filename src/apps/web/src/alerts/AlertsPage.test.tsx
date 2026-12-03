@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest'
 import RootLayout from '../../app/layout'
 import { AlertsPage } from './AlertsPage'
 import type { PageDeps, Timers } from './AlertsPage'
+import type { Transport } from './transport'
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z')
 
@@ -123,10 +124,17 @@ function fakeTimers(): FakeTimers {
   }
 }
 
+/** A live sync that never connects: these tests are about the list, the form and the toasts (live sync: AlertsPage.live.test.tsx). */
+const idleTransport: Transport = {
+  fetchSnapshot: () => new Promise(() => undefined),
+  openStream: () => new Promise(() => undefined),
+}
+
 function setup(initial: AlertListResponse | null, ...replies: Reply[]) {
   const http = fakeFetch(...replies)
   const timers = fakeTimers()
   const deps: Partial<PageDeps> = {
+    transport: idleTransport,
     fetch: http.fetch,
     fill: counterFill(),
     clock: () => timers.clock.now,
@@ -158,7 +166,7 @@ describe('AlertsPage: SSR snapshot and banner (FR-037, D30)', () => {
   test('the list from the snapshot is in the first render, newest first, with no banner', () => {
     const { container } = setup(snapshot(alert(2), alert(1)))
     const html = renderToStaticMarkup(
-      <AlertsPage initial={snapshot(alert(2), alert(1))} uid="alice" deps={{ zone: 'UTC' }} />,
+      <AlertsPage initial={snapshot(alert(2), alert(1))} uid="alice" deps={{ zone: 'UTC', transport: idleTransport }} />,
     )
     expect(html).toContain(alert(1).id)
     expect(html.indexOf(alert(2).id)).toBeLessThan(html.indexOf(alert(1).id))
@@ -645,7 +653,7 @@ describe('text only (FR-047, T12)', () => {
 
   test('a user id with markup characters is shown as text', () => {
     const { container } = render(
-      <AlertsPage initial={snapshot()} uid={MARKUP} deps={{ zone: 'UTC' }} />,
+      <AlertsPage initial={snapshot()} uid={MARKUP} deps={{ zone: 'UTC', transport: idleTransport }} />,
     )
     expect(container.querySelector('img')).toBeNull()
     expect(screen.getByText(new RegExp(MARKUP.replace(/[()]/g, '\\$&')))).toBeInTheDocument()
@@ -687,7 +695,7 @@ describe('RootLayout', () => {
   test('wraps the page in <div id="root"> so the shared smoke test finds it', () => {
     const html = renderToStaticMarkup(
       <RootLayout>
-        <AlertsPage initial={snapshot()} uid="alice" deps={{ zone: 'UTC' }} />
+        <AlertsPage initial={snapshot()} uid="alice" deps={{ zone: 'UTC', transport: idleTransport }} />
       </RootLayout>,
     )
     expect(html).toContain('<div id="root"><main')

@@ -1,19 +1,19 @@
 'use client'
 
 import type { AlertListResponse } from '@alerts/contracts'
-import { useMemo, useReducer, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { AlertForm } from './AlertForm'
 import { AlertList } from './AlertList'
 import { deleteAlert } from './client'
 import { ConnectionIndicator } from './ConnectionIndicator'
 import type { FillRandom } from './idempotency-key'
 import { messageForError } from './messages'
-import { alertListReducer } from './reducer'
 import type { Logger } from './stream-events'
 import type { Timers } from './timers'
 import { Toasts } from './ToastList'
 import { createFetchTransport } from './transport'
 import type { Transport } from './transport'
+import { useAlertsSync } from './use-alerts-sync'
 import { useToasts } from './use-toasts'
 
 export type { Timers }
@@ -63,11 +63,22 @@ const subscribeNever = () => () => undefined
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 const serverZone = () => 'UTC'
 
-/** The alerts page: list, create form, cancel and toasts. Live updates arrive in a later ticket. */
+/** The alerts page: list, create form, cancel, toasts and the live sync (FR-038 – FR-042). */
 export function AlertsPage({ initial, uid, deps: overrides }: AlertsPageProps) {
   const deps = useMemo(() => ({ ...DEFAULT_DEPS, ...overrides }), [overrides])
-  const [alerts, dispatch] = useReducer(alertListReducer, initial?.alerts ?? [])
   const toasts = useToasts(deps)
+  const syncDeps = useMemo(
+    () => ({
+      transport: deps.transport,
+      timers: deps.timers,
+      random: deps.random,
+      clock: deps.clock,
+      logger: deps.logger,
+      onToast: toasts.push,
+    }),
+    [deps, toasts.push],
+  )
+  const { view, applyLocal } = useAlertsSync({ initial, deps: syncDeps })
 
   // Times are shown in the browser's zone. The first render (server and hydration) uses UTC so both agree.
   const clientZone = useSyncExternalStore(subscribeNever, browserZone, serverZone)
@@ -76,7 +87,7 @@ export function AlertsPage({ initial, uid, deps: overrides }: AlertsPageProps) {
   async function cancel(id: string): Promise<void> {
     const outcome = await deleteAlert(deps.fetch, id)
     if (outcome.ok) {
-      dispatch({ type: 'cancelled', alert: outcome.alert })
+      applyLocal({ type: 'cancelled', alert: outcome.alert })
     } else {
       toasts.push(messageForError(outcome.failure.code, outcome.failure.retryAfterSeconds))
     }
@@ -86,18 +97,20 @@ export function AlertsPage({ initial, uid, deps: overrides }: AlertsPageProps) {
     <main>
       <h1>Price alerts</h1>
       <p>Signed in as {uid}</p>
-      <ConnectionIndicator state={initial === null ? 'reconnecting' : 'connecting'} />
-      {initial === null ? <p role="alert">Could not load alerts</p> : null}
+      <ConnectionIndicator state={view.connection} />
+      {view.banner ? <p role="alert">Could not load alerts</p> : null}
       <Toasts visible={toasts.visible} hidden={toasts.hidden} />
       <AlertForm
         fetch={deps.fetch}
         fill={deps.fill}
+        prices={view.prices}
         onCreated={(alert) => {
-          dispatch({ type: 'created', alert })
+          applyLocal({ type: 'created', alert })
         }}
       />
       <AlertList
-        alerts={alerts}
+        alerts={view.alerts}
+        stale={view.connection !== 'live'}
         now={deps.clock()}
         zone={zone}
         onCancel={(id) => {

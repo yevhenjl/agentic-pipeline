@@ -5,16 +5,18 @@ type Props = {
   alerts: readonly Alert[]
   now: number
   zone: string | undefined
+  /** Not `live` (FR-041): the list stays visible but dimmed. */
+  stale?: boolean
   onCancel: (id: string) => void
 }
 
 const COLUMNS = ['Symbol', 'Condition', 'Level', 'Note', 'Status', 'Created', 'Triggered price', 'Triggered at']
 
 /** The alert table (FR-045). Every user-provided string is a React text child, never markup (FR-047). */
-export function AlertList({ alerts, now, zone, onCancel }: Props) {
+export function AlertList({ alerts, now, zone, stale = false, onCancel }: Props) {
   return (
     <>
-      <table aria-label="Alerts">
+      <table aria-label="Alerts" data-stale={stale ? 'true' : undefined} style={stale ? { opacity: 0.5 } : undefined}>
         <thead>
           <tr>
             {COLUMNS.map((name) => (

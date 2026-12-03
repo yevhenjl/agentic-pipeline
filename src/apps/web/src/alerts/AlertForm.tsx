@@ -23,6 +23,8 @@ const CONDITION_LABELS: Record<Condition, string> = {
 type Props = {
   fetch: Fetcher
   fill: FillRandom
+  /** Latest price per symbol as the server sent it (FR-042). */
+  prices: Readonly<Record<string, string>>
   onCreated: (alert: Alert) => void
 }
 
@@ -41,7 +43,7 @@ function sortIssues(issues: readonly Issue[]): { fieldErrors: FieldErrors; other
   return { fieldErrors, other }
 }
 
-export function AlertForm({ fetch, fill, onCreated }: Props) {
+export function AlertForm({ fetch, fill, prices, onCreated }: Props) {
   const ids = useId()
   const [symbol, setSymbol] = useState<AlertSymbol>('BTCUSDT')
   const [condition, setCondition] = useState<Condition>('crossing_up')
@@ -128,6 +130,7 @@ export function AlertForm({ fetch, fill, onCreated }: Props) {
         ))}
       </select>
       {fieldError('symbol')}
+      <output aria-label="Current price">{prices[symbol] ?? '—'}</output>
 
       <div role="radiogroup" aria-label="Condition" aria-describedby={describedBy('condition')}>
         {CONDITIONS.map((value) => (
