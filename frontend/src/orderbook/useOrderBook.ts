@@ -31,7 +31,7 @@ export interface OrderBookView extends Projection {
 
 export interface UseOrderBook {
   view: OrderBookView
-  setStep(step: bigint): void
+  setStep: (step: bigint) => void
 }
 
 interface Controller {

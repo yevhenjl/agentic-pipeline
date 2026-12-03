@@ -1,0 +1,85 @@
+.ob {
+  width: 22rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  transition: opacity 0.2s;
+}
+
+.ob-stale .ob-table,
+.ob-stale .ob-mid {
+  opacity: 0.5;
+}
+
+.ob-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.ob-status {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+.ob-status-live {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.ob-status-resyncing,
+.ob-status-reconnecting {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.ob-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ob-table th,
+.ob-table td {
+  padding: 0.1rem 0.5rem;
+  text-align: right;
+}
+
+.ob-table th {
+  color: #6b7280;
+  font-weight: normal;
+}
+
+.ob-table tbody tr {
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: 0% 100%;
+}
+
+.ob-asks tbody tr {
+  color: #b91c1c;
+  background-image: linear-gradient(rgb(239 68 68 / 20%), rgb(239 68 68 / 20%));
+}
+
+.ob-bids tbody tr {
+  color: #15803d;
+  background-image: linear-gradient(rgb(34 197 94 / 20%), rgb(34 197 94 / 20%));
+}
+
+.ob-table .ob-placeholder {
+  text-align: center;
+  color: #6b7280;
+  background: none;
+}
+
+.ob-mid {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0.5rem;
+  margin: 0.25rem 0;
+  border-block: 1px solid #e5e7eb;
+  font-weight: bold;
+}
