@@ -9,7 +9,7 @@ export default defineConfig({
     // The backend serves /tournaments/...; the app talks to it under /api (HTTP and WebSocket).
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         ws: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
