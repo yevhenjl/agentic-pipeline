@@ -41,6 +41,11 @@ class StepSleep:
         self.leaderboard_calls = 0
         self.periods: list[float] = []
         self.cancelled = False
+        self._released = asyncio.Event()
+
+    async def release_leaderboard(self) -> None:
+        """Let the waiting leaderboard period elapse once (the next one blocks again)."""
+        self._released.set()
 
     async def __call__(self, period: float) -> None:
         self.periods.append(period)
@@ -53,8 +58,11 @@ class StepSleep:
         try:
             if allowed:
                 await asyncio.sleep(0)
-            else:
+            elif period == PRICE_TICK_S:
                 await asyncio.Event().wait()
+            else:
+                await self._released.wait()
+                self._released.clear()
         except asyncio.CancelledError:
             self.cancelled = True
             raise
