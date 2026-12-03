@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { validateTick } from './validate-tick'
 
-const good = { symbol: 'BTCUSDT', price: '97000.5', ts: '2026-12-03T10:00:00.000Z' }
+const good = { symbol: 'BTCUSDT', price: '97000.5', ts: '2026-12-03T10:00:00.000Z' } as const
 
 describe('validateTick', () => {
   test('a valid tick is accepted unchanged', () => {
@@ -37,7 +37,7 @@ describe('validateTick', () => {
     expect(result.issues.map((issue) => issue.path)).toContain(path)
   })
 
-  test.each([null, undefined, 'tick', 42, [], [good]])('a body that is not an object (%p) is invalid for the whole body', (body) => {
+  test.each([[null], [undefined], ['tick'], [42], [[]], [[good]]])('a body that is not an object (%p) is invalid for the whole body', (body) => {
     const result = validateTick(body, null)
     expect(result.ok).toBe(false)
     if (result.ok || result.reason !== 'invalid') throw new Error('expected an invalid result')
