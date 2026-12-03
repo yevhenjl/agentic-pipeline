@@ -46,7 +46,23 @@ commit_all() { # msg
   git commit -q -m "$1" && ok "commit: $1"
 }
 
-commit_lockfiles() { commit_paths "chore($ID): update lockfiles" backend/uv.lock frontend/package-lock.json || true; }
+# ---------- корни кода (.ai/code-units, разбирает .ai/bin/codeunits.py) ----------
+# Где живёт код, как его проверять и какой unit — UI. Читают verify, ворота UI, подготовка
+# worktree, lockfiles, commit-msg и хуки guard-*. Новый корень — строка в .ai/code-units.
+
+CODE_UNITS_REL=".ai/code-units"
+units_at() { local r="$1"; shift; python3 "$ROOT/.ai/bin/codeunits.py" --root "$r" "$@"; }
+units() { units_at "$ROOT" "$@"; }
+
+changed_since() { # base: файлы ветки относительно base, включая незакоммиченные
+  { git diff --name-only "$1" HEAD; git status --porcelain --untracked-files=all | cut -c4- | sed 's/.* -> //'; } | sort -u
+}
+
+commit_lockfiles() {
+  local lock; local -a locks=()
+  while IFS=$'\t' read -r _ _ lock; do [ "$lock" = "-" ] || locks+=("$lock"); done < <(units installs 2>/dev/null || true)
+  [ ${#locks[@]} -eq 0 ] || commit_paths "chore($ID): update lockfiles" "${locks[@]}" || true
+}
 
 feature_dir() {
   local d=""
@@ -215,22 +231,42 @@ copy_local_env() { # wt: машинные настройки (.ai/local.env, в 
   fi
 }
 
+pm_install() { # pm → команда установки по lockfile
+  case "$1" in
+    pnpm) echo "pnpm install --frozen-lockfile" ;;
+    yarn) echo "yarn install --immutable" ;;
+    bun)  echo "bun install --frozen-lockfile" ;;
+    *)    echo "npm ci --prefer-offline --no-audit --no-fund" ;;
+  esac
+}
+
+copy_deps() { # wt rel: node_modules из основной папки, если в worktree его ещё нет
+  local nm="$2/node_modules"; [ "$2" != . ] || nm=node_modules
+  [ -d "$ROOT/$nm" ] && [ ! -e "$1/$nm" ] || return 1
+  copy_tree "$ROOT/$nm" "$1/$nm" && ok "$nm скопирован в $1"
+}
+
 prepare_worktree() { # зависимости, которых нет в git: без них commit-msg, verify и e2e не работают
-  local wt="$1"
+  # Повторный запуск безопасен: готовые node_modules не трогает.
+  local wt="$1" dir tool lock d
   copy_local_env "$wt"
-  if [ -f "$wt/e2e/package.json" ] && [ -d e2e/node_modules ]; then
-    copy_tree e2e/node_modules "$wt/e2e/node_modules" && ok "e2e/node_modules скопирован в $wt"
-  fi
-  if [ -f "$wt/frontend/package.json" ]; then
-    if [ -d frontend/node_modules ]; then
-      copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в $wt"
-    elif ( cd "$wt/frontend" && npm ci --prefer-offline --no-audit --no-fund >/dev/null 2>&1 ); then ok "npm ci в $wt/frontend"
-    else echo "⚠️ npm ci не прошёл: выполни (cd \"$wt/frontend\" && npm ci), иначе commit-msg не пустит коммиты во frontend/"
+  if [ -f "$wt/e2e/package.json" ]; then copy_deps "$wt" e2e || true; fi
+  while IFS=$'\t' read -r dir tool lock; do
+    if [ "$tool" = uv ]; then
+      command -v uv >/dev/null 2>&1 || { echo "⚠️ нет uv: verify не проверит $dir"; continue; }
+      ( cd "$wt/$dir" && uv sync -q >/dev/null 2>&1 ) && ok "uv sync в $wt/$dir" || echo "⚠️ uv sync не прошёл в $wt/$dir"
+      continue
     fi
-  fi
-  if [ -f "$wt/backend/pyproject.toml" ] && command -v uv >/dev/null 2>&1; then
-    ( cd "$wt/backend" && uv sync -q >/dev/null 2>&1 ) && ok "uv sync в $wt/backend" || echo "⚠️ uv sync не прошёл в $wt/backend"
-  fi
+    [ -e "$wt/$dir/node_modules" ] && continue
+    if copy_deps "$wt" "$dir"; then :
+    elif ( cd "$wt/$dir" && $(pm_install "$tool") >/dev/null 2>&1 ); then ok "$(pm_install "$tool" | cut -d' ' -f1-2) в $wt/$dir"
+    else echo "⚠️ установка не прошла: (cd \"$wt/$dir\" && $(pm_install "$tool")), иначе verify и commit-msg не работают для $dir"
+    fi
+  done < <(units_at "$wt" installs 2>/dev/null || true)
+  # workspaces: зависимости, которые менеджер не поднял в корень, лежат в node_modules самих unit
+  while IFS=$'\t' read -r d tool _; do
+    [ "$tool" = node ] && [ -d "$wt/$d" ] && copy_deps "$wt" "$d" || true
+  done < <(units_at "$wt" list 2>/dev/null || true)
 }
 
 session_logs() { # каталоги и файлы транскриптов этой задачи; код 1, если ничего нет
@@ -414,27 +450,53 @@ node_check() { # пусто и код 0, если node не старше .nvmrc;
   return 1
 }
 
-verify() {
-  VERIFY_OK=1; local any=0
-  echo "## Verify ($(date '+%H:%M:%S'))"
-  if [ -f backend/pyproject.toml ]; then
-    any=1; echo "backend:"
-    run_check "pytest" backend uv run pytest -q -W error
-    run_check "ruff" backend uv run ruff check .
-    run_check "ruff format" backend uv run ruff format --check .
-  fi
-  if [ -f frontend/package.json ]; then
-    any=1; echo "frontend:"
-    local nmsg
-    if nmsg="$(node_check)"; then
-      run_check "vitest" frontend npm test -- --run
-      run_check "tsc" frontend npx tsc -b   # --noEmit по solution-style tsconfig Vite ничего не проверяет
-      run_check "lint" frontend npm run lint
-    else
-      echo "  ❌ node: $nmsg"; VERIFY_OK=0   # на старом node vitest падает непонятно (T-003: CloseEvent есть только в Node 23+)
+verify_python() { # dir "code paths" — ruff только по путям кода: в корне репозитория '.' задел бы .ai/
+  [ -f "$1/pyproject.toml" ] || { echo "  ❌ нет $1/pyproject.toml (kind python в $CODE_UNITS_REL)"; VERIFY_OK=0; return; }
+  local -a paths; read -r -a paths <<<"$2"
+  run_check "pytest" "$1" uv run pytest -q -W error
+  run_check "ruff" "$1" uv run ruff check "${paths[@]}"
+  run_check "ruff format" "$1" uv run ruff format --check "${paths[@]}"
+}
+
+verify_node() { # dir — контракт: скрипты test, typecheck, lint; test с CI=1 не уходит в watch
+  local dir="$1" pm s inst nmsg
+  [ -f "$dir/package.json" ] || { echo "  ❌ нет $dir/package.json (kind node в $CODE_UNITS_REL)"; VERIFY_OK=0; return; }
+  # на старом node тесты падают непонятно (T-003: CloseEvent есть только в Node 23+)
+  nmsg="$(node_check)" || { echo "  ❌ node: $nmsg"; VERIFY_OK=0; return; }
+  pm="$(units pm "$dir")"
+  inst="$(units install-dir "$dir")"
+  [ -d "$inst/node_modules" ] || { echo "  ❌ нет $inst/node_modules: (cd $inst && $(pm_install "$pm"))"; VERIFY_OK=0; return; }
+  for s in test typecheck lint; do
+    if units has-script "$dir" "$s"; then run_check "$s" "$dir" env CI=1 "$pm" run "$s"
+    else echo "  ❌ $s: в $dir/package.json нет скрипта \"$s\" (контракт verify: test, typecheck, lint)"; VERIFY_OK=0
     fi
+  done
+}
+
+verify() {
+  VERIFY_OK=1; local any=0 dir kind ui state code out
+  echo "## Verify ($(date '+%H:%M:%S'))"
+  if ! out="$(python3 "$ROOT/.ai/bin/codeunits.py" --root "$ROOT" check)"; then
+    echo "$out" | sed 's/^/  ❌ /'; echo "VERIFY: FAIL"; VERIFY_OK=0; return 0
   fi
-  [ $any -eq 1 ] || { echo "  ⚠️ нет backend/pyproject.toml и frontend/package.json — проверять нечего"; VERIFY_OK=0; }
+  # fd 3: команды проверок читают stdin и не должны съесть список
+  while IFS=$'\t' read -r dir kind ui state code <&3; do
+    [ "$kind" != none ] || continue
+    if [ "$state" = missing ]; then echo "$dir ($kind): ⚠️ каталога нет — пропускаю"; continue; fi
+    any=1; echo "$dir ($kind):"
+    case "$kind" in
+      python) verify_python "$dir" "$code" ;;
+      node)   verify_node "$dir" ;;
+    esac
+  done 3< <(units list)
+  out="$(units stray)"
+  if [ -n "$out" ]; then
+    echo "  ❌ код вне корней из $CODE_UNITS_REL — его никто не проверяет и хуки не охраняют:"
+    echo "$out" | head -n 10 | sed 's/^/      /'
+    echo "      добавь корень строкой '<dir> <kind> <ui> [code]' (обычно это делает /task-plan)"
+    VERIFY_OK=0
+  fi
+  [ $any -eq 1 ] || { echo "  ⚠️ в $CODE_UNITS_REL нет ни одного существующего корня кода — проверять нечего"; VERIFY_OK=0; }
   if [ $VERIFY_OK -eq 1 ]; then echo "VERIFY: PASS"; else echo "VERIFY: FAIL"; fi
 }
 
@@ -460,6 +522,8 @@ serve_load() {
 http_up() { [ "$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$1" 2>/dev/null || true)" != "000" ]; }
 proc_alive() { [ -s "$SV/$1.pid" ] && kill -0 "$(cat "$SV/$1.pid")" 2>/dev/null; }
 proc_port() { if [ "$1" = backend ]; then echo "$BACKEND_PORT"; else echo "$FRONTEND_PORT"; fi; }
+
+app_proc() { if [ -n "$FRONTEND_CMD" ]; then echo frontend; else echo backend; fi; }   # что открывает пользователь
 
 proc_start() { # name dir cmd ready_path
   local name="$1" dir="$2" cmd="$3" url i=0 port
@@ -498,7 +562,7 @@ proc_stop() { # name
 
 serve_info() {
   local dirty=""; [ -z "$(git status --porcelain)" ] || dirty="+dirty"
-  echo "APP_URL: http://127.0.0.1:$FRONTEND_PORT$APP_PATH"
+  echo "APP_URL: http://127.0.0.1:$(proc_port "$(app_proc)")$APP_PATH"
   [ -z "$BACKEND_CMD" ] || echo "API_URL: http://127.0.0.1:$BACKEND_PORT"
   echo "COMMIT: $(git rev-parse --short HEAD)$dirty"
   echo "LOGS: $SV/"
@@ -538,27 +602,27 @@ qs_ids() { # all | auto | manual
   esac | grep -oE "$ID-QS[0-9]+" || true
 }
 
-ui_changed() { # меняет ли ветка frontend/ относительно main
+ui_changed() { # меняет ли ветка UI-код (ui: yes в .ai/code-units) относительно main
   local base; base="$(git merge-base main HEAD 2>/dev/null || true)"
   [ -n "$base" ] || return 1
-  [ -n "$(git diff --name-only "$base" HEAD -- frontend/)" ] || [ -n "$(git status --porcelain -- frontend/)" ]
+  [ -n "$(changed_since "$base" | units filter --ui)" ]
 }
 
 ui_contract() { [ "$TIER" != "T1" ] && ui_changed; }   # T2/T3 с UI: quickstart + e2e обязательны
 
-plans_ui() { ui_changed || grep -q 'frontend/' "$(feature_dir)/plan.md" 2>/dev/null; }
+plans_ui() { ui_changed || units mentions --ui "$(feature_dir)/plan.md"; }
 
 check_e2e_plan() { # mode: перед implement — разбиение не теряет проверку запущенного приложения
   [ "$TIER" != "T1" ] && plans_ui || return 0
   local f e2e=""
-  [ -n "$(qs_ids all)" ] || die "plan.md меняет frontend/, а в $(quickstart_file) нет сценариев '### $ID-QSn: …' — допиши quickstart (/task-plan)"
+  [ -n "$(qs_ids all)" ] || die "plan.md меняет UI ($(units describe --ui)), а в $(quickstart_file) нет сценариев '### $ID-QSn: …' — допиши quickstart (/task-plan)"
   if [ "$1" = "tickets" ]; then
     for f in $(ticket_files); do
       if grep -m1 '^#' "$f" | grep -qi 'e2e' && grep -m1 '^#' "$f" | grep -qi 'quickstart'; then e2e="$f"; fi
     done
-    [ -n "$e2e" ] || die "plan.md меняет frontend/, а среди тикетов нет последнего 'E2E: quickstart scenarios' (см. /task-plan, шаг 2) — без него сценарии quickstart никто не автоматизирует"
+    [ -n "$e2e" ] || die "plan.md меняет UI, а среди тикетов нет последнего 'E2E: quickstart scenarios' (см. /task-plan, шаг 2) — без него сценарии quickstart никто не автоматизирует"
   else
-    grep -q 'task e2e' "$(feature_dir)/tasks.md" || die "plan.md меняет frontend/, а в tasks.md нет задачи '.ai/bin/task e2e green' и e2e-тестов по сценариям quickstart (см. /task-plan, шаг 2)"
+    grep -q 'task e2e' "$(feature_dir)/tasks.md" || die "plan.md меняет UI, а в tasks.md нет задачи '.ai/bin/task e2e green' и e2e-тестов по сценариям quickstart (см. /task-plan, шаг 2)"
   fi
 }
 
@@ -576,7 +640,7 @@ run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL
   elif git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
   echo "## $label ($(date '+%H:%M:%S'))"
   if [ $required -eq 1 ]; then
-    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "$label: FAIL"; return 1; }
+    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет UI, нужны сценарии проверки"; echo "$label: FAIL"; return 1; }
     [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "$label: FAIL"; return 1; }
     for id in $(qs_ids auto); do grep -rqF "$id" "$ROOT/e2e/tests" 2>/dev/null || missing="$missing $id"; done
     [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "$label: FAIL"; return 1; }
@@ -596,12 +660,12 @@ run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL
     ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "$label: FAIL"; return 1; }
   fi
   serve_load
-  if ! proc_alive frontend; then
+  if ! proc_alive "$(app_proc)"; then
     out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "$label: FAIL"; return 1; }
     started=1
   fi
   set +e
-  out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$FRONTEND_PORT" APP_PATH="$APP_PATH" \
+  out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$(proc_port "$(app_proc)")" APP_PATH="$APP_PATH" \
          API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test ${specs[@]+"${specs[@]}"} 2>&1)"
   rc=$?
   set -e
@@ -609,6 +673,13 @@ run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL
   if [ $started -eq 1 ]; then (cmd_serve stop) >/dev/null 2>&1 || true; fi
   if [ $rc -eq 0 ]; then echo "$label: PASS"; return 0; fi
   echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "$label: FAIL"; return 1
+}
+
+code_or_recipe_changed() { # base [head]: файлы кода, рецепт запуска или корни кода, изменённые после base
+  git diff --name-only "$1" "${2:-HEAD}" | while IFS= read -r f; do
+    case "$f" in "$SERVE_ENV_REL"|"$CODE_UNITS_REL") echo "$f" ;; esac
+  done
+  git diff --name-only "$1" "${2:-HEAD}" | units filter
 }
 
 commit_verification() { # файл браузерной проверки пишет /task-review (основная сессия), это не остаток implementer
@@ -621,12 +692,12 @@ check_verification() { # для done: браузерная проверка ес
   local vf c id
   ui_changed || return 0
   vf="$(verification_file)"
-  [ -f "$vf" ] || die "задача меняет frontend/, а $vf нет — браузерную проверку делает /task-review"
+  [ -f "$vf" ] || die "задача меняет UI, а $vf нет — браузерную проверку делает /task-review"
   grep -q '^VERIFICATION: PASS' "$vf" || die "в $vf нет строки 'VERIFICATION: PASS'"
   c="$(sed -n 's/^Commit:[[:space:]]*\([0-9a-f][0-9a-f]*\).*/\1/p' "$vf" | head -1)"
   [ -n "$c" ] || die "в $vf нет строки 'Commit: <sha>' (берётся из вывода .ai/bin/task serve)"
   git cat-file -e "$c^{commit}" 2>/dev/null || die "коммит $c из $vf не найден"
-  git diff --quiet "$c" HEAD -- backend/ frontend/ "$SERVE_ENV_REL" \
+  [ -z "$(code_or_recipe_changed "$c")" ] \
     || die "код менялся после браузерной проверки ($c..HEAD) — повтори её: /task-review"
   for id in $(qs_ids manual); do grep -qF "$id" "$vf" || die "в $vf нет ручного сценария $id"; done
   commit_paths "docs($ID): browser verification" "$vf" || true
@@ -667,8 +738,7 @@ $(echo "$dirty" | head -20 | sed 's/^/    /')"
     fi
     ok "worktree $wt, ветка $br, Status: $(get_field "$wt/$tf" Status)"
   fi
-  [ -d "$wt/frontend/node_modules" ] || prepare_worktree "$wt"
-  copy_local_env "$wt"
+  prepare_worktree "$wt"
   echo "WORKTREE: $wt"
   echo "BRANCH: $br"
   echo "TASK_FILE: $tf"
@@ -700,7 +770,7 @@ cmd_pre() {
       if [ "$mode" = "none" ]; then
         require_status "$TF" grilling in-progress
         [ -s "$DEC" ] || die "нет $DEC — закончи /grill-with-docs"
-        commit_paths "docs($ID): grilling decisions, glossary, ADRs" $(grill_docs) || true
+        commit_paths "docs($ID): grilling decisions, glossary, ADRs" $(grill_docs) "$CODE_UNITS_REL" || true
       else
         require_status "$TF" spec-approved planning in-progress
         local fd; fd="$(feature_dir)"
@@ -714,10 +784,12 @@ cmd_pre() {
           [ -f "$fd/tasks.md" ] || die "нет $fd/tasks.md — сначала /task-plan"
         fi
         check_e2e_plan "$mode"
-        commit_paths "docs($ID): plan and breakdown" specs GLOSSARY.md docs/adr || true
+        commit_paths "docs($ID): plan and breakdown" specs GLOSSARY.md docs/adr "$CODE_UNITS_REL" "$SERVE_ENV_REL" || true
       fi
+      local cu; cu="$(units check)" || die "$cu"
       set_field "$TF" Status in-progress; commit_paths "chore($ID): status in-progress" "$TF" || true
       echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"
+      echo "CODE_ROOTS: $(units describe)"
       echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
       [ "$mode" = "none" ] || { echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"; }
       if [ "$mode" = "tickets" ]; then
@@ -854,7 +926,7 @@ cmd_land() { # NN: verify в worktree тикета, fast-forward в ветку �
     [ $rc -eq 0 ] || die "VERIFY_FAIL $n: verify в worktree тикета красный — верни тикет implementer"
     # unit-тесты не запускают приложение (TestClient работает и без WebSocket-библиотеки uvicorn):
     # тикет, который меняет код или рецепт запуска, должен поднимать приложение без ошибок в консоли
-    if [ -n "$(git diff --name-only HEAD "$tbr" -- frontend/ backend/ "$SERVE_ENV_REL")" ]; then
+    if [ -n "$(code_or_recipe_changed HEAD "$tbr")" ]; then
       set +e; out="$(cd "$wt" && ./.ai/bin/task e2e smoke 2>&1)"; rc=$?; set -e
       echo "$out" | tail -n 20
       [ $rc -eq 0 ] || die "SMOKE_FAIL $n: приложение из ветки тикета не открывается чисто (e2e/tests/smoke.spec.ts) — верни тикет implementer с этим выводом"
@@ -912,7 +984,7 @@ cmd_here() { # [--resume]: implement в основной сессии текущ
   load; in_task_worktree; require_status "$TF" in-progress review
   [ -z "$(echo $(leased_nums))" ] || die "implementer работают в worktree тикетов ($(echo $(leased_nums))) — --here с ними не совмещается"
   take_lease here "${1:-}"
-  : > "$ROOT/$RUN_REL/here"   # пока файл есть, .ai/bin/guard-code-edits пускает основную сессию в backend/ и frontend/
+  : > "$ROOT/$RUN_REL/here"   # пока файл есть, .ai/bin/guard-code-edits пускает основную сессию в код (.ai/code-units)
   if [ "$(breakdown)" = "tickets" ] && [ "$STATUS" = "in-progress" ]; then
     local n; n="$(echo $(building_nums) | awk '{print $1}')"
     if [ -z "$n" ]; then
@@ -1071,7 +1143,7 @@ case "${1:-}" in
 Использование: .ai/bin/task <команда>
   start T-NNN      worktree .claude/worktrees/<ветка> и ветка задачи, зависимости (из main; обычно /task-start)
   status           статусы всех задач
-  verify           тесты и линтеры
+  verify           тесты и линтеры всех корней кода из .ai/code-units
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
   waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL, SPEC_REFS

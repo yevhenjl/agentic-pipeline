@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test": "vitest",
+    "typecheck": "tsc -b",
     "lint": "oxlint --type-aware --deny-warnings",
     "preview": "vite preview"
   },

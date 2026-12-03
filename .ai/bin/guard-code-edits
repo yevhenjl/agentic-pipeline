@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: only the implementer subagent may edit backend/ and frontend/.
+"""PreToolUse hook: only the implementer subagent may edit code.
 
 Claude Code passes agent_type in the hook input when the tool call comes from
 a subagent. Edits from the main session (or any other agent) to code paths are
-denied with a reason that tells the model to delegate. Code paths are backend/
-and frontend/ of the task worktree and of every ticket worktree under
-.ai/worktrees/<ID>-tNN/, also when seen from the main checkout
-(.claude/worktrees/<branch>/...).
+denied with a reason that tells the model to delegate. Code paths are the code
+roots of .ai/code-units (read from the task worktree, see .ai/bin/codeunits.py),
+in the task worktree and in every ticket worktree under .ai/worktrees/<ID>-tNN/,
+also when seen from the main checkout (.claude/worktrees/<branch>/...).
 
 Task root: after /task-start the session moves into .claude/worktrees/<branch> with
 EnterWorktree, but CLAUDE_PROJECT_DIR stays at the main checkout; only the hook's
@@ -22,7 +22,18 @@ import os
 import re
 import sys
 
-CODE_RE = re.compile(r"^(\.claude/worktrees/[^/]+/)?(\.ai/worktrees/[^/]+/)?(backend|frontend)/")
+sys.dont_write_bytecode = True  # no __pycache__ in .ai/bin from every hook call
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import codeunits  # noqa: E402
+
+WT_PREFIX = r"^(?:\.claude/worktrees/[^/]+/)?(?:\.ai/worktrees/[^/]+/)?"
+
+
+def code_units(root):
+    units, errors = codeunits.load(root)
+    if errors:  # broken .ai/code-units: guard the legacy roots; verify reports the errors
+        units, _ = codeunits.load("/nonexistent")
+    return units
 TASK_WT_RE = re.compile(r"^(.*?/\.claude/worktrees/[^/]+)(?:/|$)")
 
 
@@ -50,7 +61,9 @@ def main():
         return 0
     rel = os.path.relpath(os.path.realpath(os.path.join(root, path)), os.path.realpath(root))
     rel = rel.replace(os.sep, "/")
-    if rel.startswith("../") or not CODE_RE.match(rel):
+    units = code_units(root)
+    rx = codeunits.code_regex(units)
+    if rel.startswith("../") or not rx or not re.match(WT_PREFIX + rx, rel):
         return 0
     who = data.get("agent_type") or "main session"
     print(json.dumps({
@@ -58,10 +71,10 @@ def main():
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": (
-                "Blocked for %s: code in backend/ and frontend/ (also inside .ai/worktrees/) is written only by the "
-                "`implementer` subagent. Delegate with the Agent tool (subagent_type: "
-                "implementer) instead of editing it yourself, or ask the user to run "
-                "`/task-implement --here`." % who
+                "Blocked for %s: code (%s — the roots in .ai/code-units, also inside .ai/worktrees/) "
+                "is written only by the `implementer` subagent. Delegate with the Agent tool "
+                "(subagent_type: implementer) instead of editing it yourself, or ask the user to run "
+                "`/task-implement --here`." % (who, ", ".join(u.describe() for u in codeunits.guarded(units)))
             ),
         }
     }))

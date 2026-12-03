@@ -12,7 +12,7 @@ The Standards axis of `/code-review` checks the diff against this file and `.spe
 - If `GLOSSARY.md` exists and defines a term, names follow it, and the words under `_Avoid_` are not used. A missing `GLOSSARY.md`, or a term it does not define, is never a finding: the glossary grows lazily during `/grill-with-docs`.
 - No speculative abstraction: in-memory first; scaling ideas go to `plan.md` → "Scaling notes".
 
-## Python (backend)
+## Python
 
 - Type hints on all public functions; `ruff` clean.
 - No bare `except`; no swallowed exceptions in background tasks: log them.
@@ -20,7 +20,7 @@ The Standards axis of `/code-review` checks the diff against this file and `.spe
 - Background tasks are started and stopped through FastAPI `lifespan`, not `on_event`.
 - HTTP errors: 400 for business rule violations with a machine-readable `code`, 422 left to Pydantic.
 
-## TypeScript / React (frontend)
+## TypeScript / React
 
 - `strict` on; no `any`; no non-null `!` unless the line above is `// oxlint-disable-next-line typescript/no-non-null-assertion -- <why it is safe>`.
 - List keys are stable domain IDs (`user_id`, price level), never array indexes.

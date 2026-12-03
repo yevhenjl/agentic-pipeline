@@ -1,0 +1,26 @@
+# Корни кода: где живёт код продукта и как его проверять.
+# Читают .ai/bin/task (verify, ворота UI, подготовка worktree, lockfiles), .githooks/commit-msg
+# и хуки .ai/bin/guard-*. Формат и команды — в .ai/bin/codeunits.py.
+#
+#   <dir>  <kind>  <ui>  [<code paths через запятую, относительно dir; по умолчанию весь dir>]
+#
+# kind: python — pyproject.toml + uv: pytest -W error, ruff check, ruff format --check
+#       node   — в package.json обязательны скрипты test, typecheck, lint (verify гоняет их с CI=1,
+#                менеджер пакетов — по lockfile рядом или выше: npm, pnpm, yarn, bun)
+#       none   — служебный код (скрипты сборки): не проверяется и не охраняется хуками
+# ui:   yes — по unit видно приложение: задача, которая его меняет, обязана иметь сценарии
+#       quickstart, e2e и браузерную проверку в /task-review
+#
+# Код вне перечисленных путей verify считает ошибкой (кроме .ai/, .claude/, .specify/, .githooks/,
+# .github/, e2e/, docs/, specs/ и файлов в корне репозитория). Новый корень добавляет /task-plan
+# вместе с планом; правка этого файла требует подтверждения человека.
+#
+# Примеры:
+#   monorepo (npm/pnpm workspaces):     apps/api  node no  |  apps/web  node yes  |  packages/*  node no
+#   одно приложение, манифест в корне:  .  node  yes  src,app,tests      (Next.js: src/ или app/)
+#                                       .  python  no  src,tests         (pyproject.toml в корне)
+#   одна часть под другим именем:       server  node  no                 (server/package.json)
+#   служебные скрипты:                  scripts  none  no
+
+backend   python  no
+frontend  node    yes

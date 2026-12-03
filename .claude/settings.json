@@ -27,6 +27,7 @@
       "Edit(./CLAUDE.md)",
       "Edit(./.ai/workflow.yaml)",
       "Edit(./.ai/bin/**)",
+      "Edit(./.ai/code-units)",
       "Edit(./.claude/**)",
       "Edit(./.specify/memory/constitution.md)"
     ]

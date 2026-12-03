@@ -26,7 +26,7 @@
 | 7 | `/task-retro` | ✓ | ✓ | ✓ | `retro` Мэтта по сессиям задачи → блок в pilot-log | review |
 | 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main, возврат в основную папку (ExitWorktree), cleanup | done |
 
-Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет субагент `implementer` на Sonnet: `/task-implement` и `/task-review` запускают его через Agent tool, он работает в фоне. Пока implementer работает, другие этапы `/task-*` не запускаются: скрипт не пустит, пока есть worktree тикетов или lease. Исключение — `/task-implement --here`: тогда код пишешь ты сам по правилам implementer, которые выведет скрипт. Правки в `backend/` и `frontend/` (в том числе внутри `.ai/worktrees/`) из основной сессии вне `--here` блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
+Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет субагент `implementer` на Sonnet: `/task-implement` и `/task-review` запускают его через Agent tool, он работает в фоне. Пока implementer работает, другие этапы `/task-*` не запускаются: скрипт не пустит, пока есть worktree тикетов или lease. Исключение — `/task-implement --here`: тогда код пишешь ты сам по правилам implementer, которые выведет скрипт. Правки кода (корни из `.ai/code-units`, в том числе внутри `.ai/worktrees/`) из основной сессии вне `--here` блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
 
 ### Этап 5: параллельные тикеты
 
@@ -40,7 +40,7 @@
 - Перед записью decisions сверь решения между собой. Каждое правило сброса состояния (счётчик, backoff, буфер) сопоставь с каждым «растёт / накапливается» на одном конкретном сценарии. Из каждого числа мока или дефолта посчитай видимый результат (строки, диапазоны, тайминги) и проверь, что каждое требование к UI и тестам наблюдаемо. Конфликты — вопросами ко мне.
 - Термины домена фиксируй в `GLOSSARY.md`, решения, которые трудно отменить, — в ADR (через `domain-modeling`).
 - Когда фронтир пуст и я подтвердил общее понимание, запиши `.ai/tasks/T-xxx.decisions.md`. Разделы: Decisions (решение и причина), Rejected options, Assumptions, Open questions, Non-functional requirements, Out of scope. Не коммить: это сделает следующий этап.
-- Для T1 этапа plan нет, поэтому decisions заменяют и план. Добавь ещё два раздела. **Technical direction**: где живёт код, библиотеки сверх стека, источник данных. **Test seams**: какие чистые функции, модули и хуки тестируются первыми и через какой вход (например, функция применения сообщения, хук с подменённым транспортом и часами). Спроси меня о технических решениях, если их нет в задаче.
+- Для T1 этапа plan нет, поэтому decisions заменяют и план. Добавь ещё два раздела. **Technical direction**: где живёт код (если это новый корень — допиши его строкой в `.ai/code-units`), библиотеки сверх стека, источник данных. **Test seams**: какие чистые функции, модули и хуки тестируются первыми и через какой вход (например, функция применения сообщения, хук с подменённым транспортом и часами). Спроси меня о технических решениях, если их нет в задаче.
 
 ### Поправки спеки после `/task-approve`
 
@@ -50,7 +50,7 @@
 
 Утверждения «готово», «работает», «тесты проходят» допустимы только со ссылкой на вывод `.ai/bin/task verify` из этой сессии с `VERIFY: PASS`. Если что-то красное, так и скажи. Не переписывай тест под код без моего согласия.
 
-Если задача меняет `frontend/`, unit-тестов мало: `/task-review` прогоняет `.ai/bin/task e2e` (Playwright по сценариям `T-xxx-QSn` из `quickstart.md`) и проверяет запущенное приложение в браузере, результат — `verification.md`. Для T2/T3 сценарии и e2e обязательны, для T1 — только браузерная проверка. `/task-done` не пройдёт без зелёного e2e и без `VERIFICATION: PASS` на текущем коде. Приложение запускай только через `.ai/bin/task serve` (рецепт в `.ai/serve.env`), не подбирай команды заново.
+Если задача меняет UI (корень с `ui: yes` в `.ai/code-units`), unit-тестов мало: `/task-review` прогоняет `.ai/bin/task e2e` (Playwright по сценариям `T-xxx-QSn` из `quickstart.md`) и проверяет запущенное приложение в браузере, результат — `verification.md`. Для T2/T3 сценарии и e2e обязательны, для T1 — только браузерная проверка. `/task-done` не пройдёт без зелёного e2e и без `VERIFICATION: PASS` на текущем коде. Приложение запускай только через `.ai/bin/task serve` (рецепт в `.ai/serve.env`), не подбирай команды заново.
 
 ### Review
 
@@ -72,8 +72,10 @@
 
 ## Стек
 
+Где живёт код и как его проверять, задаёт `.ai/code-units`: его читают verify, ворота UI, commit-msg и хуки. Код вне перечисленных корней verify считает ошибкой. Новый корень (другой каталог, monorepo, приложение в корне с `src/`) добавляет `/task-plan` (для T1 — grill) строкой в `.ai/code-units` и строкой о стеке здесь. Для `node` verify запускает скрипты `test`, `typecheck`, `lint` из `package.json` с `CI=1`, для `python` — pytest `-W error`, `ruff check`, `ruff format --check`.
+
 - `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
-- `frontend/`: React 19, TypeScript 7 strict, Vite, Vitest + jsdom + Testing Library, oxlint с type-aware правилами (`.oxlintrc.json`, `--deny-warnings`). Каркас уже в репозитории. verify вызывает `npm test -- --run`, `npx tsc -b` и `npm run lint`.
+- `frontend/`: React 19, TypeScript 7 strict, Vite, Vitest + jsdom + Testing Library, oxlint с type-aware правилами (`.oxlintrc.json`, `--deny-warnings`). Каркас уже в репозитории. `typecheck` — `tsc -b`: `--noEmit` по solution-style tsconfig Vite ничего не проверяет.
 - Сейчас обе части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
 
 ## Agent skills

@@ -37,18 +37,29 @@ run() { # dir, label, command...
   fi
 }
 
-if grep -q '^frontend/' <<<"$staged"; then
-  if [ ! -d "$root/frontend/node_modules" ]; then
-    echo "⛔ commit-msg: нет frontend/node_modules — выполни (cd frontend && npm ci) в этой папке" >&2
-    exit 1
-  fi
-  run frontend "lint" npm run lint --silent
-  run frontend "tsc" npx tsc -b
-fi
-if grep -q '^backend/' <<<"$staged"; then
-  run backend "ruff" uv run ruff check .
-  run backend "ruff format" uv run ruff format --check .
-fi
+# Code roots and their checks come from .ai/code-units (parsed by .ai/bin/codeunits.py).
+# Only the units the commit touches are checked: lint + typecheck (node), ruff (python).
+units() { python3 "$root/.ai/bin/codeunits.py" --root "$root" "$@"; }
+touched="$(printf '%s\n' "$staged" | units units-of)" || { echo "⛔ commit-msg: .ai/code-units не разбирается: $touched" >&2; exit 1; }
+while IFS=$'\t' read -r dir kind code; do
+  [ -n "$dir" ] || continue
+  case "$kind" in
+    node)
+      inst="$(units install-dir "$dir")"; pm="$(units pm "$dir")"
+      if [ ! -d "$root/$inst/node_modules" ]; then
+        echo "⛔ commit-msg: нет $inst/node_modules — выполни установку зависимостей в $inst ($pm install) в этой папке" >&2
+        exit 1
+      fi
+      run "$dir" "lint" "$pm" run lint
+      run "$dir" "typecheck" "$pm" run typecheck
+      ;;
+    python)
+      read -r -a paths <<<"$code"   # code paths of the unit: in the repo root '.' would also lint .ai/
+      run "$dir" "ruff" uv run ruff check "${paths[@]}"
+      run "$dir" "ruff format" uv run ruff format --check "${paths[@]}"
+      ;;
+  esac
+done <<<"$touched"
 
 if [ "$fail" -ne 0 ]; then
   echo "Fix the errors above and commit again (test(...) commits are exempt)." >&2

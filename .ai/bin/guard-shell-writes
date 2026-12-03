@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Bash): code in backend/ and frontend/ is changed with Edit/Write only.
+"""PreToolUse hook (Bash): code (roots from .ai/code-units) is changed with Edit/Write only.
 
 T-003: implementer runs made 0 Edit/Write calls and 75+ writes through heredocs,
 `sed -i` and `python open(...).write`. BSD sed broke, a stray `cat >` hung for 120 s,
@@ -8,7 +8,7 @@ write into a code path, for every agent, and names the tool to use instead.
 
 A command is denied when it has a writing construct (in-place sed/perl, output
 redirection, tee, a script that opens a file for writing) and that construct targets
-backend/ or frontend/ (by path, or because the command cd's into or runs there).
+a code root of .ai/code-units (by path, or because the command cd's into or runs there).
 Reading, running tests, git, npm/uv (lockfiles) are never matched.
 Escape hatch for a human: start claude with TASK_MAIN_EDITS=1.
 """
@@ -18,8 +18,12 @@ import os
 import re
 import sys
 
-CODE = r"(?:\.claude/worktrees/[^/\s]+/)?(?:\.ai/worktrees/[^/\s]+/)?(?:backend|frontend)/"
+sys.dont_write_bytecode = True  # no __pycache__ in .ai/bin from every hook call
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import codeunits  # noqa: E402
+
 TASK_WT_RE = re.compile(r"^(.*?/\.claude/worktrees/[^/]+)(?:/|$)")
+WT_PREFIX = r"(?:\.claude/worktrees/[^/\s]+/)?(?:\.ai/worktrees/[^/\s]+/)?"
 
 
 def task_root(data):
@@ -29,40 +33,69 @@ def task_root(data):
     if m:
         return m.group(1)
     return os.environ.get("CLAUDE_PROJECT_DIR") or cwd
-# a path token that points into code, absolute or relative
-CODE_PATH = re.compile(r"(?:^|[\s'\"=(/])" + r"(?:[^\s'\";|&]*/)?" + CODE)
-REDIRECT_TO_CODE = re.compile(r"(?<![0-9&])>{1,2}\s*['\"]?(?:[^\s'\";|&]*/)?" + CODE)
-TEE_TO_CODE = re.compile(r"\btee\s+(?:-a\s+)?['\"]?(?:[^\s'\";|&]*/)?" + CODE)
+
+
+def code_units(root):
+    units, errors = codeunits.load(root)
+    if errors:  # broken .ai/code-units: guard the legacy roots; verify reports the errors
+        units, _ = codeunits.load("/nonexistent")
+    return units
+
+
 INPLACE = re.compile(r"\b(?:sed|perl)\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*i\b|\bsed\s+-i\b")
 SCRIPT_WRITE = re.compile(
     r"open\([^)]*['\"][wa]\+?['\"]|\.write_text\(|\.write\(|writeFileSync|writeFile\(|fs\.write"
 )
 CAT_REDIRECT = re.compile(r"\bcat\s*>{1,2}|<<-?\s*['\"]?[A-Z_]+['\"]?\s*>|>\s*\S+\s*<<")
-CD_INTO_CODE = re.compile(r"\bcd\s+['\"]?(?:[^\s'\";|&]*/)?(?:backend|frontend)\b")
 # relative target only: absolute paths into code are caught by REDIRECT_TO_CODE, others (/tmp) are fine
 PLAIN_REDIRECT = re.compile(r"(?<![0-9&])>{1,2}\s*(?![&/])['\"]?[^\s'\";|&/][^\s'\";|&]*")
-
-
-def in_code_dir(cwd, root):
-    rel = os.path.relpath(os.path.realpath(cwd), os.path.realpath(root)).replace(os.sep, "/")
-    return re.match(r"^" + CODE, rel + "/") is not None
-
-
 GIT_MESSAGE = re.compile(r"(-m|--message)\s+(\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
 
 
-def writes_code(cmd, cwd, root):
+class Patterns:
+    """Regexes of the code roots of one task root."""
+
+    def __init__(self, units):
+        rx = codeunits.code_regex(units)
+        self.empty = rx is None
+        if self.empty:
+            return
+        code = WT_PREFIX + rx
+        # a path token that points into code, absolute or relative
+        self.code_path = re.compile(r"(?:^|[\s'\"=(/])" + r"(?:[^\s'\";|&]*/)?" + code)
+        self.redirect = re.compile(r"(?<![0-9&])>{1,2}\s*['\"]?(?:[^\s'\";|&]*/)?" + code)
+        self.tee = re.compile(r"\btee\s+(?:-a\s+)?['\"]?(?:[^\s'\";|&]*/)?" + code)
+        # "cd frontend", "cd apps/web": the root itself, without the trailing slash
+        roots = [r[:-1] for u in codeunits.guarded(units) for r in u.code_regexes() if r]
+        self.cd_into = re.compile(r"\bcd\s+['\"]?(?:[^\s'\";|&]*/)?(?:%s)(?=$|[/\s'\";|&)])" % "|".join(roots)) \
+            if roots else None
+        self.in_code = re.compile(r"^" + code)
+
+    def cd(self, cmd):
+        return bool(self.cd_into and self.cd_into.search(cmd))
+
+
+def in_code_dir(cwd, root, pat):
+    rel = os.path.relpath(os.path.realpath(cwd), os.path.realpath(root)).replace(os.sep, "/")
+    return pat.in_code.match(rel + "/") is not None
+
+
+def writes_code(cmd, cwd, root, units=None):
+    pat = Patterns(code_units(root) if units is None else units)
+    if pat.empty:
+        return False
     # commit messages may quote "sed -i" or "backend/": they are text, not commands
     cmd = GIT_MESSAGE.sub(r"\1 MSG", cmd)
-    if REDIRECT_TO_CODE.search(cmd) or TEE_TO_CODE.search(cmd):
+    if pat.redirect.search(cmd) or pat.tee.search(cmd):
         return True
-    targets_code = bool(CODE_PATH.search(cmd)) or bool(CD_INTO_CODE.search(cmd)) or in_code_dir(cwd, root)
+    here = in_code_dir(cwd, root, pat)
+    targets_code = bool(pat.code_path.search(cmd)) or pat.cd(cmd) or here
     if not targets_code:
         return False
     if INPLACE.search(cmd) or SCRIPT_WRITE.search(cmd) or CAT_REDIRECT.search(cmd):
         return True
     # cd backend && echo ... > file.py
-    return (bool(CD_INTO_CODE.search(cmd)) or in_code_dir(cwd, root)) and bool(PLAIN_REDIRECT.search(cmd))
+    return (pat.cd(cmd) or here) and bool(PLAIN_REDIRECT.search(cmd))
 
 
 def main():
@@ -82,7 +115,7 @@ def main():
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": (
-                "Blocked: this shell command writes into backend/ or frontend/. Change existing code "
+                "Blocked: this shell command writes into code (the roots in .ai/code-units). Change existing code "
                 "files with the Edit tool and create new ones with Write (the shell is macOS, BSD sed); "
                 "keep Bash for running tests, git and package managers."
             ),
