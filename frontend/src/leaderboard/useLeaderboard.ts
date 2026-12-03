@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SNAPSHOT_TIMEOUT_MS } from '../orderbook/sync'
 import { realScheduler, type Scheduler, type TimerHandle } from '../orderbook/transport'
 import type { Leaderboard } from './messages'
 import {
@@ -68,14 +69,29 @@ function startController(
     timers.add(handle)
   }
 
+  // A request that stays unanswered this long counts as failed, so `syncing` cannot hang (D25).
   const requestSnapshot = (epoch: number): void => {
+    const timeout = scheduler.setTimeout(() => {
+      timers.delete(timeout)
+      if (!disposed) {
+        dispatch({ type: 'snapshotFailed', epoch })
+      }
+    }, SNAPSHOT_TIMEOUT_MS)
+    timers.add(timeout)
+    const settle = (): void => {
+      scheduler.clearTimeout(timeout)
+      timers.delete(timeout)
+    }
+    // After a timeout the epoch has moved on, so a late answer is dropped by the reducer.
     transport.fetchSnapshot().then(
       (raw) => {
+        settle()
         if (!disposed) {
           dispatch({ type: 'snapshot', epoch, raw })
         }
       },
       () => {
+        settle()
         if (!disposed) {
           dispatch({ type: 'snapshotFailed', epoch })
         }
