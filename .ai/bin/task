@@ -209,8 +209,18 @@ copy_tree() { # src dst: clone на APFS (macOS), reflink на Linux, иначе
   rm -rf "$dst"; cp -R "$1" "$dst"
 }
 
-prepare_worktree() { # зависимости, которых нет в git: без них commit-msg и verify не работают
+copy_local_env() { # wt: машинные настройки (.ai/local.env, в .gitignore) переезжают в новый worktree
+  if [ -f "$ROOT/.ai/local.env" ] && [ ! -f "$1/.ai/local.env" ]; then
+    cp "$ROOT/.ai/local.env" "$1/.ai/local.env" && ok ".ai/local.env скопирован в $1"
+  fi
+}
+
+prepare_worktree() { # зависимости, которых нет в git: без них commit-msg, verify и e2e не работают
   local wt="$1"
+  copy_local_env "$wt"
+  if [ -f "$wt/e2e/package.json" ] && [ -d e2e/node_modules ]; then
+    copy_tree e2e/node_modules "$wt/e2e/node_modules" && ok "e2e/node_modules скопирован в worktree тикета"
+  fi
   if [ -f "$wt/frontend/package.json" ]; then
     if [ -d frontend/node_modules ]; then
       copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в worktree тикета"
@@ -434,6 +444,7 @@ cmd_start() { # из main: task start T-001
   wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
   if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
   ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
+  copy_local_env "$wt"
   ok "worktree $wt, ветка $br, Status: grilling"
   echo "Дальше:  cd \"$wt\" && (cd frontend && npm ci) && claude   →   /grill-with-docs $tf"
 }
