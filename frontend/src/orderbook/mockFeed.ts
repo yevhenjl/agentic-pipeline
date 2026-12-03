@@ -3,7 +3,7 @@ import type { FeedHandlers, FeedTransport, Scheduler, TimerHandle } from './tran
 
 const START_MID = 97_000n * UNIT
 const TICK = UNIT / 10n
-const LEVELS_PER_SIDE = 50
+const LEVELS_PER_SIDE = 150
 const MIN_LEVELS_BEFORE_REFILL = 10
 const START_SEQ = 1000
 const MID_MOVE_INTERVAL_MS = 2000
@@ -14,6 +14,8 @@ export interface MockFeedOptions {
   scheduler: Scheduler
   /** Seed of the deterministic random generator. */
   seed?: number
+  /** Replaces the seeded generator, in [0, 1); lets tests force a code path. */
+  random?: () => number
   /** Time between deltas (default 50 ms = 20 msg/s). */
   deltaIntervalMs?: number
   /** Artificial latency of `fetchSnapshot` (default 300 ms). */
@@ -72,7 +74,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
   const { scheduler } = options
   const deltaIntervalMs = options.deltaIntervalMs ?? 50
   const snapshotDelayMs = options.snapshotDelayMs ?? 300
-  const random = createRandom(options.seed ?? 1)
+  const random = options.random ?? createRandom(options.seed ?? 1)
 
   const bids: Side = new Map()
   const asks: Side = new Map()
@@ -130,7 +132,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
           side.set(price, randomSize())
           touch(isBid, price)
         }
-      } else if (roll < 0.75 && prices.length > MIN_LEVELS_BEFORE_REFILL) {
+      } else if (roll < 0.75 && prices.length > 0) {
         const price = prices[randomInt(prices.length)]
         if (price !== undefined) {
           side.delete(price)
@@ -168,7 +170,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
     return JSON.stringify({ type: 'delta', seq, bids: encode(true), asks: encode(false) })
   }
 
-  /** Tops a side that fell below 10 levels back up to 50 (D21). */
+  /** Tops a side that fell below 10 levels back up to 150 (D21). */
   function refill(isBid: boolean, touch: (isBid: boolean, price: bigint) => void): void {
     const side = isBid ? bids : asks
     if (side.size >= MIN_LEVELS_BEFORE_REFILL) {
