@@ -6,15 +6,15 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Server Component fetches the snapshot for the cookie's user with a 5 s timeout; tests of the fetch helper: success, timeout, refused, invalid body → `null`; the page with `null` shows the banner, an empty list and indicator `reconnecting`.
-- [ ] Form: submit validates with `CreateAlertBody`; field errors next to fields with `aria-describedby`; server 422 issues mapped by `path`; other errors as one line using the plan's message map; submit disabled while in flight; after 201 the form clears and the returned alert is added once (a later duplicate by id is ignored).
-- [ ] Idempotency-key policy tests: 32 lowercase hex from `crypto.getRandomValues`; new key on any field change and after 2xx/4xx; same key reused after 5xx, timeout, network error.
-- [ ] List: columns and order per UI contract; ↑ / ↓; triggered rows show triggered price and time; Cancel only on active rows; "No alerts yet" when empty; row key = alert id.
-- [ ] `formatTime` tests: `HH:mm:ss` in the given zone; date added when not today; midnight boundary.
-- [ ] Cancel: status changes only after 200 (no optimistic update); 409/404/5xx → toast with the mapped message.
-- [ ] Toast queue tests with an injected clock: each lasts 8 s; at most 3 visible; "+N more" counts the rest; expiring ones reveal queued ones.
-- [ ] Note and user id rendered as text only (`<img src=x onerror=…>` note shows literally; no `dangerouslySetInnerHTML`).
-- [ ] Every timer is cleared on unmount.
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] Server Component fetches the snapshot for the cookie's user with a 5 s timeout; tests of the fetch helper: success, timeout, refused, invalid body → `null`; the page with `null` shows the banner, an empty list and indicator `reconnecting`.
+- [x] Form: submit validates with `CreateAlertBody`; field errors next to fields with `aria-describedby`; server 422 issues mapped by `path`; other errors as one line using the plan's message map; submit disabled while in flight; after 201 the form clears and the returned alert is added once (a later duplicate by id is ignored).
+- [x] Idempotency-key policy tests: 32 lowercase hex from `crypto.getRandomValues`; new key on any field change and after 2xx/4xx; same key reused after 5xx, timeout, network error.
+- [x] List: columns and order per UI contract; ↑ / ↓; triggered rows show triggered price and time; Cancel only on active rows; "No alerts yet" when empty; row key = alert id.
+- [x] `formatTime` tests: `HH:mm:ss` in the given zone; date added when not today; midnight boundary.
+- [x] Cancel: status changes only after 200 (no optimistic update); 409/404/5xx → toast with the mapped message.
+- [x] Toast queue tests with an injected clock: each lasts 8 s; at most 3 visible; "+N more" counts the rest; expiring ones reveal queued ones.
+- [x] Note and user id rendered as text only (`<img src=x onerror=…>` note shows literally; no `dangerouslySetInnerHTML`).
+- [x] Every timer is cleared on unmount.
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.

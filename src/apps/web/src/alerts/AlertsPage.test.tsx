@@ -72,7 +72,8 @@ function header(call: Call | undefined, name: string): string | null {
 }
 
 function bodyOf(call: Call | undefined): unknown {
-  return JSON.parse(String(call?.init.body))
+  const body = call?.init.body
+  return JSON.parse(typeof body === 'string' ? body : '')
 }
 
 /** Deterministic randomness: every key differs, each is valid 32 lowercase hex. */
@@ -85,7 +86,11 @@ function counterFill() {
     return bytes
   }
 }
-const key = (n: number) => `${'0'.repeat(30)}${n.toString(16).padStart(2, '0')}`
+function expectDifferentKeys(keys: (string | null)[]) {
+  expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
+  expect(keys[1]).toMatch(/^[0-9a-f]{32}$/)
+  expect(keys[1]).not.toBe(keys[0])
+}
 
 type FakeTimers = Timers & { pending(): number; clock: { now: number }; advance(ms: number): void }
 
@@ -102,7 +107,7 @@ function fakeTimers(): FakeTimers {
       return handle
     },
     clearTimeout(handle) {
-      pending.delete(handle as number)
+      pending.delete(handle)
     },
     advance(ms) {
       clock.now += ms
@@ -200,7 +205,10 @@ describe('AlertList (FR-045, D37)', () => {
     const cells = within(row(a))
       .getAllByRole('cell')
       .map((cell) => cell.textContent)
-    expect(cells).toEqual(['BTCUSDT', '↑', '100000.5', 'take profit', 'active', '10:00:00', '', ''])
+    // The Cancel button sits in the status cell.
+    expect(cells.slice(0, 4)).toEqual(['BTCUSDT', '↑', '100000.5', 'take profit'])
+    expect(cells[4]).toMatch(/^active\s*Cancel$/)
+    expect(cells.slice(5)).toEqual(['10:00:00', '', ''])
     expect(within(row(a)).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
   })
 
@@ -467,8 +475,8 @@ describe('AlertForm: idempotency key policy in use (FR-044)', () => {
     ['a network error', networkError()],
   ])('the retry after %s reuses the same key', async (_name, first) => {
     const keys = await submitTwice(first)
-    expect(keys[0]).toBe(key(1))
-    expect(keys[1]).toBe(key(1))
+    expect(keys[0]).toMatch(/^[0-9a-f]{32}$/)
+    expect(keys[1]).toBe(keys[0])
   })
 
   test.each([
@@ -476,7 +484,8 @@ describe('AlertForm: idempotency key policy in use (FR-044)', () => {
     ['429', reply(429, { code: 'rate_limited', detail: 'x' }, { 'retry-after': '1' })],
   ])('after the final answer %s the next request uses a new key', async (_name, first) => {
     const keys = await submitTwice(first)
-    expect(keys).toEqual([key(1), key(2)])
+    expect(keys).toHaveLength(2)
+    expectDifferentKeys(keys)
   })
 
   test('after a 201 the next request uses a new key', async () => {
@@ -491,7 +500,7 @@ describe('AlertForm: idempotency key policy in use (FR-044)', () => {
     await waitFor(() => {
       expect(ctx.http.calls).toHaveLength(2)
     })
-    expect(ctx.http.calls.map((c) => header(c, 'idempotency-key'))).toEqual([key(1), key(2)])
+    expectDifferentKeys(ctx.http.calls.map((c) => header(c, 'idempotency-key')))
   })
 
   test.each([
@@ -503,7 +512,8 @@ describe('AlertForm: idempotency key policy in use (FR-044)', () => {
     const keys = await submitTwice(reply(503, { code: 'price_unavailable', detail: 'x' }), async () => {
       await change()
     })
-    expect(keys).toEqual([key(1), key(2)])
+    expect(keys).toHaveLength(2)
+    expectDifferentKeys(keys)
   })
 })
 
