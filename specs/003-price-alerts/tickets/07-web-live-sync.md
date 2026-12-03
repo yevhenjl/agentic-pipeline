@@ -6,14 +6,14 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Stream relay `GET /api/alerts/stream`: forwards `Last-Event-ID`; 504 when no headers within 5 s, 502 when refused; body passed through without buffering (test: chunks arrive before the upstream ends); browser abort aborts upstream; upstream end ends the response.
-- [ ] `decodeSse` tests: multi-frame chunks, frames split across chunks, comments, `\r\n`, `event` without `data` (`resync`).
-- [ ] `parseStreamEvent` never throws: unknown type → ignored + logged; invalid `price` → dropped; invalid alert event or other epoch without `resync` → gap.
-- [ ] Reducer tests: created/cancelled/triggered by id; `seq` ≤ last applied (same epoch) ignored; resync → refetch → replace list and continue from its `lastEventId`; retention applied after each event; toast for every `alert.triggered` (live and replayed) and for every alert active locally that is triggered in a resync snapshot.
-- [ ] `syncMachine` tests with injected random and timers: first connect uses the snapshot's `lastEventId`; delays `min(10000, 500·2^attempt)·(0.8+0.4·r)` for r = 0 and r = 1 up to the cap; reset only after ≥ 5 s open (4.9 s keeps growing); 30 s without bytes closes and reconnects; snapshot unanswered in 5 s → failed, retried with the same backoff; SSR failure → `reconnecting` + snapshot fetch before the stream.
-- [ ] Indicator: `connecting` first, `live` only when the stream is open and no resync snapshot is pending, `reconnecting` otherwise; list dimmed (`data-stale`) while not live.
-- [ ] Prices: buffered in a ref and flushed at most every 250 ms (no `setState` per `price`); shows the server string unchanged or `—`; alert events applied immediately.
-- [ ] `useAlertsSync` tested without rendering the page; every stream, timer and subscription released on unmount.
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] Stream relay `GET /api/alerts/stream`: forwards `Last-Event-ID`; 504 when no headers within 5 s, 502 when refused; body passed through without buffering (test: chunks arrive before the upstream ends); browser abort aborts upstream; upstream end ends the response.
+- [x] `decodeSse` tests: multi-frame chunks, frames split across chunks, comments, `\r\n`, `event` without `data` (`resync`).
+- [x] `parseStreamEvent` never throws: unknown type → ignored + logged; invalid `price` → dropped; invalid alert event or other epoch without `resync` → gap.
+- [x] Reducer tests: created/cancelled/triggered by id; `seq` ≤ last applied (same epoch) ignored; resync → refetch → replace list and continue from its `lastEventId`; retention applied after each event; toast for every `alert.triggered` (live and replayed) and for every alert active locally that is triggered in a resync snapshot.
+- [x] `syncMachine` tests with injected random and timers: first connect uses the snapshot's `lastEventId`; delays `min(10000, 500·2^attempt)·(0.8+0.4·r)` for r = 0 and r = 1 up to the cap; reset only after ≥ 5 s open (4.9 s keeps growing); 30 s without bytes closes and reconnects; snapshot unanswered in 5 s → failed, retried with the same backoff; SSR failure → `reconnecting` + snapshot fetch before the stream.
+- [x] Indicator: `connecting` first, `live` only when the stream is open and no resync snapshot is pending, `reconnecting` otherwise; list dimmed (`data-stale`) while not live.
+- [x] Prices: buffered in a ref and flushed at most every 250 ms (no `setState` per `price`); shows the server string unchanged or `—`; alert events applied immediately.
+- [x] `useAlertsSync` tested without rendering the page; every stream, timer and subscription released on unmount.
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.
