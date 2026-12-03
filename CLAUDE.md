@@ -21,12 +21,16 @@
 | 2 | `/task-specify` | — | ✓ | ✓ + threat model | коммит итогов grill, spec-kit specify | spec |
 | 3 | `/task-approve` | — | ✓ | ✓ + merge спеки в main | `Spec:` + коммит | spec-approved |
 | 4 | `/task-plan <тех. указания>` | — | plan + `tasks.md` | plan + тикеты (`to-tickets`) | разбиение по строке `Breakdown:` | planning |
-| 5 | `/task-implement` | ✓ | ✓ (весь `tasks.md`) | ✓ (один тикет за запуск, повторять) | субагент `implementer` (Sonnet) | in-progress |
+| 5 | `/task-implement [--here] [-j N] [--resume]` | ✓ | ✓ (весь `tasks.md`) | ✓ (граф тикетов: до N implementer параллельно, каждый в своём worktree) | субагенты `implementer` (Sonnet) в фоне; `--here` — в этой сессии текущей моделью | in-progress |
 | 6 | `/task-review` | ✓ | ✓ | ✓ | verify скриптом + `code-review` (Standards / Spec) | review |
 | 7 | `/task-retro` | ✓ | ✓ | ✓ | `retro` Мэтта по сессиям задачи → блок в pilot-log | review |
 | 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main | done |
 
-Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет только субагент `implementer` на Sonnet: `/task-implement` и `/task-review` вызывают его через Agent tool. Правки в `backend/` и `frontend/` из основной сессии блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
+Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет субагент `implementer` на Sonnet: `/task-implement` и `/task-review` запускают его через Agent tool, он работает в фоне. Пока implementer работает, другие этапы `/task-*` не запускаются: скрипт не пустит, пока есть worktree тикетов или lease. Исключение — `/task-implement --here`: тогда код пишешь ты сам по правилам implementer, которые выведет скрипт. Правки в `backend/` и `frontend/` (в том числе внутри `.ai/worktrees/`) из основной сессии вне `--here` блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
+
+### Этап 5: параллельные тикеты
+
+В режиме тикетов ты оркестратор, а не исполнитель. Тикет берёт `.ai/bin/task claim NN` (ветка `<ветка задачи>--tNN` и worktree `.ai/worktrees/T-xxx-tNN`), принимает `.ai/bin/task land NN` (verify в worktree тикета и fast-forward в ветку задачи). Сам не мёржишь, не разрешаешь конфликты и не правишь статусы тикетов: конфликт разрешает implementer этого тикета (`.ai/bin/task sync`), потому что он знает своё намерение. `/task-review` — один раз, когда все тикеты на ветке задачи.
 
 ### Этап 1: grilling
 
@@ -55,7 +59,7 @@
 
 ## Git
 
-- Одна задача = одна сессия Claude Code = один worktree (`../trading-lab-T-xxx`, ветка из строки `Branch:`).
+- Одна задача = одна сессия Claude Code = один worktree (`../trading-lab-T-xxx`, ветка из строки `Branch:`). Параллельные implementer работают во вложенных worktree тикетов `.ai/worktrees/` (в `.gitignore`); их создаёт и убирает только скрипт.
 - Коммиты кода маленькие, Conventional Commits, в сообщении ID задачи: `feat(T-001): ...`.
 - Без меня не делай `push`, `reset --hard`, `rebase`, `merge` и не удаляй ветки.
 

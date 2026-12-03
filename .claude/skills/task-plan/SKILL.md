@@ -23,7 +23,8 @@ Technical direction from the user: $ARGUMENTS
      - The `**Status:**` line starts as `ready-for-agent`. The pipeline script reads both lines, so keep their exact format.
      - Each ticket is a vertical slice that fits one fresh implementer session; merge tickets that are too small.
      - Do the quiz step with the user before writing files.
-3. Do not commit and do not write code. Finish with the generated paths and anything the user must decide, then tell the user: review, then run `/task-implement`.
+   - After writing the tickets (tickets mode only), run `.ai/bin/task waves` and show the waves and `MAX_PARALLEL`. Tickets in one wave may be built in parallel, each in its own worktree. For every pair in one wave that is likely to touch the same file (a module moved to `shared/`, `GLOSSARY.md`, `package.json`, one router, schema or type), propose either a blocking edge between them or fixing in the tickets the exact names each one adds. Apply what the user picks.
+3. Do not commit and do not write code. Finish with the generated paths and anything the user must decide, then tell the user: review, then run `/task-implement` (tickets: it asks how many implementers may run at once; `/task-implement --here` builds in this session instead).
 
 ## Workflow instructions
 

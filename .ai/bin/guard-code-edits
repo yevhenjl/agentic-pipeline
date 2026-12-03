@@ -3,16 +3,21 @@
 
 Claude Code passes agent_type in the hook input when the tool call comes from
 a subagent. Edits from the main session (or any other agent) to code paths are
-denied with a reason that tells the model to delegate. Escape hatch for a human
-who really wants the main session to edit code: start claude with
-TASK_MAIN_EDITS=1.
+denied with a reason that tells the model to delegate. Code paths are backend/
+and frontend/ of the task worktree and of every ticket worktree under
+.ai/worktrees/<ID>-tNN/.
+
+The main session may edit code only while `/task-implement --here` runs:
+`.ai/bin/task here` creates .ai/run/here and `.ai/bin/task release` removes it.
+Escape hatch for a human: start claude with TASK_MAIN_EDITS=1.
 """
 
 import json
 import os
+import re
 import sys
 
-CODE_DIRS = ("backend/", "frontend/")
+CODE_RE = re.compile(r"^(\.ai/worktrees/[^/]+/)?(backend|frontend)/")
 
 
 def main():
@@ -22,14 +27,16 @@ def main():
         return 0
     if data.get("agent_type") == "implementer" or os.environ.get("TASK_MAIN_EDITS") == "1":
         return 0
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    if not data.get("agent_type") and os.path.exists(os.path.join(root, ".ai", "run", "here")):
+        return 0  # /task-implement --here: the main session is the implementer
     tool_input = data.get("tool_input") or {}
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
     if not path:
         return 0
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
     rel = os.path.relpath(os.path.realpath(os.path.join(root, path)), os.path.realpath(root))
     rel = rel.replace(os.sep, "/")
-    if rel.startswith("../") or not rel.startswith(CODE_DIRS):
+    if rel.startswith("../") or not CODE_RE.match(rel):
         return 0
     who = data.get("agent_type") or "main session"
     print(json.dumps({
@@ -37,9 +44,10 @@ def main():
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": (
-                "Blocked for %s: code in backend/ and frontend/ is written only by the "
+                "Blocked for %s: code in backend/ and frontend/ (also inside .ai/worktrees/) is written only by the "
                 "`implementer` subagent. Delegate with the Agent tool (subagent_type: "
-                "implementer) instead of editing it yourself." % who
+                "implementer) instead of editing it yourself, or ask the user to run "
+                "`/task-implement --here`." % who
             ),
         }
     }))
