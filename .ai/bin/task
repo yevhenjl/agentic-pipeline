@@ -254,7 +254,7 @@ cmd_pre() {
 
 cmd_brief() { # для implementer: что строить сейчас; ничего не меняет
   load
-  require_status "$TF" in-progress
+  require_status "$TF" in-progress review   # review: implementer fixing review findings
   local mode; mode="$(breakdown)"
   echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"
   echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
