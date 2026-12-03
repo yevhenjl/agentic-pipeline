@@ -371,6 +371,22 @@ ui_changed() { # меняет ли ветка frontend/ относительно
 
 ui_contract() { [ "$TIER" != "T1" ] && ui_changed; }   # T2/T3 с UI: quickstart + e2e обязательны
 
+plans_ui() { ui_changed || grep -q 'frontend/' "$(feature_dir)/plan.md" 2>/dev/null; }
+
+check_e2e_plan() { # mode: перед implement — разбиение не теряет проверку запущенного приложения
+  [ "$TIER" != "T1" ] && plans_ui || return 0
+  local f e2e=""
+  [ -n "$(qs_ids all)" ] || die "plan.md меняет frontend/, а в $(quickstart_file) нет сценариев '### $ID-QSn: …' — допиши quickstart (/task-plan)"
+  if [ "$1" = "tickets" ]; then
+    for f in $(ticket_files); do
+      if grep -m1 '^#' "$f" | grep -qi 'e2e' && grep -m1 '^#' "$f" | grep -qi 'quickstart'; then e2e="$f"; fi
+    done
+    [ -n "$e2e" ] || die "plan.md меняет frontend/, а среди тикетов нет последнего 'E2E: quickstart scenarios' (см. /task-plan, шаг 2) — без него сценарии quickstart никто не автоматизирует"
+  else
+    grep -q 'task e2e' "$(feature_dir)/tasks.md" || die "plan.md меняет frontend/, а в tasks.md нет задачи '.ai/bin/task e2e green' и e2e-тестов по сценариям quickstart (см. /task-plan, шаг 2)"
+  fi
+}
+
 verification_file() {
   if [ "$TIER" = "T1" ]; then echo ".ai/tasks/$ID.verification.md"; else echo "$(feature_dir)/verification.md"; fi
 }
@@ -488,6 +504,7 @@ cmd_pre() {
         else
           [ -f "$fd/tasks.md" ] || die "нет $fd/tasks.md — сначала /task-plan"
         fi
+        check_e2e_plan "$mode"
         commit_paths "docs($ID): plan and breakdown" specs GLOSSARY.md docs/adr || true
       fi
       set_field "$TF" Status in-progress; commit_paths "chore($ID): status in-progress" "$TF" || true
