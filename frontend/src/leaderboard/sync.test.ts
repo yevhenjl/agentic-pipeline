@@ -294,11 +294,35 @@ describe('leaderboardReducer: reconnect (D25)', () => {
     expect(commandsOf(step(state, closed, () => 0), 'reconnect')[0].delayMs).toBeCloseTo(8000, 6)
   })
 
-  it('does not schedule a second reconnect when closed arrives while reconnecting', () => {
+  it('schedules the next reconnect with the next backoff step when an attempt fails before opening', () => {
+    let state = step(live(12), closed).state // reconnecting, attempt 1 (500 ms was scheduled with attempt 0)
+    const delays: number[] = []
+    for (let i = 0; i < 7; i += 1) {
+      const result = step(state, closed) // the reconnect attempt never opened
+      expect(result.state.status).toBe('reconnecting')
+      expect(result.state.attempt).toBe(state.attempt + 1)
+      delays.push(commandsOf(result, 'reconnect')[0].delayMs)
+      state = result.state
+    }
+    expect(delays).toEqual([1000, 2000, 4000, 8000, 10000, 10000, 10000])
+  })
+
+  it('moves the epoch on when a reconnect attempt fails, so stale snapshots and stable timers stay dropped', () => {
     const reconnecting = step(live(12), closed).state
-    const result = step(reconnecting, closed)
-    expect(result.state).toBe(reconnecting)
-    expect(result.commands).toEqual([])
+    const failed = step(reconnecting, closed).state
+    expect(failed.epoch).toBeGreaterThan(reconnecting.epoch)
+    expect(failed.applied).toBe(reconnecting.applied)
+    expect(step(failed, { type: 'snapshot', epoch: reconnecting.epoch, raw: wire(board(20, [])) }).state).toBe(failed)
+    expect(step(failed, { type: 'stable', epoch: reconnecting.epoch }).state).toBe(failed)
+  })
+
+  it('reconnects again after a failed attempt and still recovers when a later attempt opens', () => {
+    let state = step(live(12), closed).state
+    state = step(state, closed).state
+    state = step(state, closed).state
+    const opened = step(state, { type: 'open' })
+    expect(opened.state.status).toBe('syncing')
+    expect(opened.commands).toEqual([{ type: 'fetchSnapshot', epoch: opened.state.epoch, delayMs: 0 }])
   })
 
   it('ignores feed messages, snapshots and stable timers while reconnecting', () => {

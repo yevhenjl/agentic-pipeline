@@ -193,6 +193,35 @@ describe('useLeaderboard: reconnect', () => {
     expect(transport.connectCalls).toBe(2)
   })
 
+  it('keeps reconnecting with growing delays when reconnect attempts fail before opening, one socket per attempt', async () => {
+    const { transport, hook } = setup()
+    await goLive(transport)
+    act(() => {
+      transport.drop()
+    })
+    const delays = [500, 1000, 2000, 4000]
+    for (const [i, delay] of delays.entries()) {
+      expect(hook.result.current.status).toBe('reconnecting')
+      await advance(delay - 1)
+      expect(transport.connectCalls).toBe(1 + i)
+      await advance(1)
+      expect(transport.connectCalls).toBe(2 + i)
+      act(() => {
+        transport.drop() // the attempt failed before opening
+      })
+    }
+    await advance(7999)
+    expect(transport.connectCalls).toBe(5)
+    await advance(1)
+    expect(transport.connectCalls).toBe(6)
+    expect(hook.result.current.status).toBe('reconnecting')
+    act(() => {
+      transport.open()
+    })
+    expect(hook.result.current.status).toBe('syncing')
+    expect(transport.snapshotRequests).toHaveLength(2)
+  })
+
   it('fetches a fresh snapshot after the reconnect and compares moves with the state before the disconnect', async () => {
     const { transport, hook } = setup()
     act(() => {
