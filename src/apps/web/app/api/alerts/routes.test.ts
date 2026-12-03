@@ -72,12 +72,16 @@ describe('relay routes', () => {
   })
 
   test.each(['..', '%2e%2e', '../__test/ticks', '..%2F__test%2Fticks', 'a/b'])(
-    'DELETE with the traversal id %j is 404 and never reaches the alerts API',
+    'DELETE with the non-UUID id %j is 422 in the API error shape and never reaches the alerts API (US2 #12)',
     async (id) => {
       const response = await DELETE(req('/api/alerts/x', { method: 'DELETE' }), params(id))
-      expect(response.status).toBe(404)
-      const body: { code: string } = await response.json()
-      expect(body.code).toBe('not_found')
+      expect(response.status).toBe(422)
+      expect(response.headers.get('content-type')).toMatch(/^application\/json/)
+      expect(await response.json()).toEqual({
+        code: 'validation_failed',
+        detail: 'Alert id must be a UUID v4',
+        issues: [{ path: 'id', message: 'Must be a UUID v4' }],
+      })
       expect(upstream).not.toHaveBeenCalled()
     },
   )
