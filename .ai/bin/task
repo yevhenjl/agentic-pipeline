@@ -378,8 +378,13 @@ run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; �
   if [ ! -d "$ROOT/e2e/node_modules" ]; then
     ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "E2E: FAIL"; return 1; }
   fi
+  # Machine-local browser settings (gitignored), e.g. E2E_BROWSER_CHANNEL=chrome on a macOS
+  # that Playwright's bundled Chromium no longer supports. A channel or executable path means
+  # an installed browser is used, so the bundled one is not downloaded.
+  if [ -f "$ROOT/.ai/local.env" ]; then set -a; . "$ROOT/.ai/local.env"; set +a; fi
+  if [ -n "${E2E_BROWSER_CHANNEL:-}${E2E_CHROME_PATH:-}" ]; then E2E_SKIP_BROWSER_INSTALL=1; fi
   if [ "${E2E_SKIP_BROWSER_INSTALL:-0}" != "1" ]; then
-    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium)"; echo "E2E: FAIL"; return 1; }
+    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "E2E: FAIL"; return 1; }
   fi
   serve_load
   if ! proc_alive frontend; then
