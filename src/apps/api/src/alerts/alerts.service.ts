@@ -1,6 +1,7 @@
 import { ALERT_ID_PATTERN, type Alert, type AlertListResponse } from '@alerts/contracts'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { ApiError } from '../common/api-error'
+import { TriggerIndex, type TrackedAlert } from '../engine/trigger-index'
 import { PriceBook } from '../prices/price-book'
 import { createAlert, type CreateAlertCommand, type CreateAlertResponse } from './create-alert'
 import { UserStates } from './user-states'
@@ -12,6 +13,7 @@ export class AlertsService {
   constructor(
     @Inject(UserStates) private readonly states: UserStates,
     @Inject(PriceBook) private readonly prices: PriceBook,
+    @Inject(TriggerIndex) private readonly index: TriggerIndex<TrackedAlert>,
   ) {}
 
   create(command: CreateAlertCommand): Promise<CreateAlertResponse> {
@@ -20,6 +22,9 @@ export class AlertsService {
       prices: this.prices,
       log: (message) => {
         this.logger.log(message)
+      },
+      onCreated: (event) => {
+        this.index.add({ ...event.data, userId: command.userId })
       },
     })
   }
@@ -42,6 +47,7 @@ export class AlertsService {
     if (result.kind === 'not_found') throw new ApiError(404, 'alert_not_found', 'Alert not found')
     if (result.kind === 'not_active') throw new ApiError(409, 'alert_not_active', 'Alert already triggered')
     if (result.kind === 'cancelled') {
+      this.index.cancel(id)
       journal.append('alert.cancelled', result.alert)
       this.logger.log(`alert cancelled user=${userId} alert=${id}`)
     }
