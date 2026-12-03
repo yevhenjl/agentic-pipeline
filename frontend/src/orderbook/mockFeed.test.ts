@@ -208,19 +208,21 @@ describe('mock feed: content', () => {
     feed.connect()
     await vi.advanceTimersByTimeAsync(10_000) // 200 deltas, 2 removals each
     let book: Book = applySnapshot(asSnapshot(snapshot))
-    let refills = 0
+    let crossed = false
     let minAsks = Infinity
+    const refilledSizes: number[] = []
     for (const message of parseAll(raws)) {
       const delta = asDelta(message)
       book = applyDelta(book, delta)
-      expect(isCrossed(book)).toBe(false)
+      crossed ||= isCrossed(book)
       minAsks = Math.min(minAsks, book.asks.size)
       if (delta.asks.length > 100) {
-        refills += 1 // only a refill adds that many levels in one delta
-        expect(book.asks.size).toBe(150)
+        refilledSizes.push(book.asks.size) // only a refill changes that many levels in one delta
       }
     }
-    expect(refills).toBeGreaterThan(0)
+    expect(crossed).toBe(false)
+    expect(refilledSizes.length).toBeGreaterThan(0)
+    expect(refilledSizes.every((size) => size === 150)).toBe(true)
     expect(minAsks).toBeGreaterThanOrEqual(10)
   })
 
