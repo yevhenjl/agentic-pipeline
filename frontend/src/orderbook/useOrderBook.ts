@@ -4,7 +4,7 @@ import { DEFAULT_STEP, EMPTY_PROJECTION, project, type Projection } from './proj
 import { createInitialState, syncReducer, type SyncCommand, type SyncEvent, type SyncState, type SyncStatus } from './sync'
 import { realScheduler, type FeedTransport, type Scheduler, type TimerHandle } from './transport'
 
-export const PUBLISH_INTERVAL_MS = 100
+const PUBLISH_INTERVAL_MS = 100
 
 export interface Logger {
   warn(message: string, context: Record<string, unknown>): void
@@ -22,7 +22,6 @@ export interface UseOrderBookOptions {
   /** Jitter source for the reconnect backoff, in [0, 1). */
   random?: () => number
   logger?: Logger
-  publishIntervalMs?: number
 }
 
 export interface OrderBookView extends Projection {
@@ -49,7 +48,6 @@ function startController(
   scheduler: Scheduler,
   random: () => number,
   logger: Logger,
-  publishIntervalMs: number,
   publish: (view: OrderBookView) => void,
 ): Controller {
   let state: SyncState = createInitialState()
@@ -136,7 +134,7 @@ function startController(
     if (dirty || publishedStatus !== state.status) {
       publishNow()
     }
-    later(publishIntervalMs, tick)
+    later(PUBLISH_INTERVAL_MS, tick)
   }
 
   const unsubscribe = transport.subscribe({
@@ -150,7 +148,7 @@ function startController(
       dispatch({ type: 'closed', now: scheduler.now() })
     },
   })
-  later(publishIntervalMs, tick)
+  later(PUBLISH_INTERVAL_MS, tick)
   transport.connect()
 
   return {
@@ -178,7 +176,6 @@ export function useOrderBook(options: UseOrderBookOptions): UseOrderBook {
     scheduler = realScheduler,
     random = Math.random,
     logger = consoleLogger,
-    publishIntervalMs = PUBLISH_INTERVAL_MS,
   } = options
   const [view, setView] = useState<OrderBookView>(INITIAL_VIEW)
   const controllerRef = useRef<Controller | null>(null)
@@ -198,7 +195,6 @@ export function useOrderBook(options: UseOrderBookOptions): UseOrderBook {
       scheduler,
       () => randomRef.current(),
       { warn: (message, context) => { loggerRef.current.warn(message, context) } },
-      publishIntervalMs,
       setView,
     )
     controllerRef.current = controller
@@ -206,7 +202,7 @@ export function useOrderBook(options: UseOrderBookOptions): UseOrderBook {
       controller.dispose()
       controllerRef.current = null
     }
-  }, [transport, scheduler, publishIntervalMs])
+  }, [transport, scheduler])
 
   const setStep = useCallback((step: bigint) => {
     controllerRef.current?.setStep(step)
