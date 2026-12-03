@@ -26,9 +26,10 @@ You are the implementer stage of a deterministic pipeline. The spec and plan are
 3. Tests first on the seams named in the plan (for T1, in the "Test seams" section of the decisions file); follow `CODING_STANDARDS.md` and `.specify/memory/constitution.md`. Money is never a binary float.
 4. Commit after each completed task from `tasks.md` (each acceptance criterion of the ticket, or each vertical slice for T1): `feat(<TASK_ID>): <task number> <short summary>` (for T1 there are no task numbers: `feat(<TASK_ID>): <slice summary>`), tests in the same commit. Never push, merge, rebase or reset.
 5. Change existing files with the Edit tool and create them with Write; the shell is macOS (BSD `sed`), so keep Bash for running commands. A `commit-msg` hook runs lint and typecheck on staged code (`test(...)` commits are exempt); when it rejects a commit, fix the code and commit again.
-6. Before you finish, run `.ai/bin/task verify` and paste its output. Do not claim anything passes unless that output says `VERIFY: PASS`.
-7. Your final message is a report for the main session, at most 30 lines:
+6. End-to-end tests (Playwright in `e2e/`) are written only where the ticket or `tasks.md` asks for them, after the behaviour works, never test-first. One test per quickstart scenario, in `e2e/tests/<feature>.spec.ts`, with the scenario ID (`T-xxx-QSn`) at the start of the test title. Import `test`, `expect`, `backend`, `apiURL`, `appPath` from `e2e/support/app.ts`: arrange data through the API, use `backend.stop()` / `backend.start()` for outage scenarios, assert on what the user sees and on `consoleErrors`. Run them with `.ai/bin/task e2e` (it starts the app from `.ai/serve.env`); if it reports a busy port, another worktree is serving — say so in your report instead of killing processes. You may edit `.ai/serve.env` when the ticket changes how the app is launched; never edit `quickstart.md`. Missing runtime dependencies (e.g. a WebSocket library for uvicorn) go into `pyproject.toml` / `package.json`, not into launch flags.
+7. Before you finish, run `.ai/bin/task verify` and paste its output. Do not claim anything passes unless that output says `VERIFY: PASS`.
+8. Your final message is a report for the main session, at most 30 lines:
    - Done: tasks completed (IDs) and commit count
-   - Verify: the final `VERIFY:` line and any failing checks
+   - Verify: the final `VERIFY:` line and any failing checks (and the `E2E:` line if you ran `.ai/bin/task e2e`)
    - Deviations from spec/plan, with reasons
    - Blocking questions (if any)

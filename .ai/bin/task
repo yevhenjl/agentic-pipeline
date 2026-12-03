@@ -253,6 +253,165 @@ verify() {
   if [ $VERIFY_OK -eq 1 ]; then echo "VERIFY: PASS"; else echo "VERIFY: FAIL"; fi
 }
 
+# ---------- запуск приложения (serve) и e2e ----------
+# Рецепт запуска — .ai/serve.env. Процессы стартуют в своих группах (set -m), чтобы stop
+# гасил и дочерние (vite, reload-воркеры). PID и логи — в .ai/run/serve/ (в .gitignore).
+
+SERVE_ENV_REL=".ai/serve.env"
+
+serve_load() {
+  [ -f "$ROOT/$SERVE_ENV_REL" ] || die "нет $SERVE_ENV_REL — рецепт запуска приложения"
+  BACKEND_DIR=""; BACKEND_CMD=""; BACKEND_PORT=8000; BACKEND_READY_PATH=/
+  FRONTEND_DIR=""; FRONTEND_CMD=""; FRONTEND_PORT=5173; FRONTEND_READY_PATH=/
+  APP_ENV=""; APP_PATH=/; READY_TIMEOUT=60
+  # shellcheck disable=SC1090
+  . "$ROOT/$SERVE_ENV_REL"
+  SV="${ROOT:?}/.ai/run/serve"
+}
+
+http_up() { [ "$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$1" 2>/dev/null || true)" != "000" ]; }
+proc_alive() { [ -s "$SV/$1.pid" ] && kill -0 "$(cat "$SV/$1.pid")" 2>/dev/null; }
+proc_port() { if [ "$1" = backend ]; then echo "$BACKEND_PORT"; else echo "$FRONTEND_PORT"; fi; }
+
+proc_start() { # name dir cmd ready_path
+  local name="$1" dir="$2" cmd="$3" url i=0 port
+  port="$(proc_port "$name")"; url="http://127.0.0.1:$port$4"
+  if proc_alive "$name"; then ok "$name уже запущен (pid $(cat "$SV/$name.pid"))"; return 0; fi
+  if http_up "$url"; then die "порт $port уже занят другим процессом — останови его или поменяй порт в $SERVE_ENV_REL"; fi
+  mkdir -p "$SV"
+  # shellcheck disable=SC2086
+  # cd отдельно: в фон уходит только сама команда со своими перенаправлениями, иначе фоновый
+  # подшелл держит stdout вызывающего (и $(task serve) зависает)
+  ( set -m; cd "$ROOT/$dir" || exit 1
+    nohup env $APP_ENV BACKEND_PORT="$BACKEND_PORT" FRONTEND_PORT="$FRONTEND_PORT" \
+      bash -c "$cmd" > "$SV/$name.log" 2>&1 < /dev/null &
+    echo $! > "$SV/$name.pid" )
+  while ! http_up "$url"; do
+    if ! proc_alive "$name"; then tail -n 30 "$SV/$name.log" | sed 's/^/      /'; die "$name упал при старте (лог: $SV/$name.log)"; fi
+    i=$((i+1))
+    if [ $i -ge $((READY_TIMEOUT*2)) ]; then
+      tail -n 30 "$SV/$name.log" | sed 's/^/      /'; proc_stop "$name" >/dev/null
+      die "$name не ответил на $url за ${READY_TIMEOUT}s (лог: $SV/$name.log)"
+    fi
+    sleep 0.5
+  done
+  ok "$name: $url (pid $(cat "$SV/$name.pid"))"
+}
+
+proc_stop() { # name
+  local pid i=0 port; [ -s "$SV/$1.pid" ] || { echo "  $1 не запущен"; return 0; }
+  pid="$(cat "$SV/$1.pid")"; port="$(proc_port "$1")"
+  kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+  while { kill -0 "$pid" 2>/dev/null || http_up "http://127.0.0.1:$port/"; } && [ $i -lt 40 ]; do sleep 0.25; i=$((i+1)); done
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  rm -f "$SV/$1.pid"
+  ok "$1 остановлен"
+}
+
+serve_info() {
+  local dirty=""; [ -z "$(git status --porcelain)" ] || dirty="+dirty"
+  echo "APP_URL: http://127.0.0.1:$FRONTEND_PORT$APP_PATH"
+  [ -z "$BACKEND_CMD" ] || echo "API_URL: http://127.0.0.1:$BACKEND_PORT"
+  echo "COMMIT: $(git rev-parse --short HEAD)$dirty"
+  echo "LOGS: $SV/"
+  echo "CONTROL: .ai/bin/task serve stop | stop-backend | start-backend | restart-backend | status"
+}
+
+cmd_serve() { # start (default) | stop | status | stop-backend | start-backend | restart-backend
+  serve_load
+  case "${1:-start}" in
+    start)
+      [ -z "$BACKEND_CMD" ] || proc_start backend "$BACKEND_DIR" "$BACKEND_CMD" "$BACKEND_READY_PATH"
+      [ -z "$FRONTEND_CMD" ] || proc_start frontend "$FRONTEND_DIR" "$FRONTEND_CMD" "$FRONTEND_READY_PATH"
+      serve_info ;;
+    stop)            proc_stop frontend; proc_stop backend ;;
+    stop-backend)    proc_stop backend ;;
+    start-backend)   proc_start backend "$BACKEND_DIR" "$BACKEND_CMD" "$BACKEND_READY_PATH" ;;
+    restart-backend) proc_stop backend; proc_start backend "$BACKEND_DIR" "$BACKEND_CMD" "$BACKEND_READY_PATH" ;;
+    status)
+      local p; for p in backend frontend; do
+        if proc_alive "$p"; then echo "  $p: запущен (pid $(cat "$SV/$p.pid"))"; else echo "  $p: не запущен"; fi
+      done; serve_info ;;
+    *) die "serve: неизвестное действие '${1:-}'" ;;
+  esac
+}
+
+# --- сценарии quickstart как контракт проверки ---
+# В quickstart.md сценарий — заголовок "### T-003-QS1: …"; "[manual]" в заголовке — только
+# браузерная проверка. Остальные ID должны встречаться в названиях тестов e2e/tests/.
+
+quickstart_file() { echo "$(feature_dir)/quickstart.md"; }
+qs_ids() { # all | auto | manual
+  local f; f="$(quickstart_file)"; [ -f "$f" ] || return 0
+  case "$1" in
+    all)    grep -E "^#{2,4}[[:space:]]+$ID-QS[0-9]+" "$f" ;;
+    auto)   grep -E "^#{2,4}[[:space:]]+$ID-QS[0-9]+" "$f" | grep -v '\[manual\]' ;;
+    manual) grep -E "^#{2,4}[[:space:]]+$ID-QS[0-9]+" "$f" | grep '\[manual\]' ;;
+  esac | grep -oE "$ID-QS[0-9]+" || true
+}
+
+ui_changed() { # меняет ли ветка frontend/ относительно main
+  local base; base="$(git merge-base main HEAD 2>/dev/null || true)"
+  [ -n "$base" ] || return 1
+  [ -n "$(git diff --name-only "$base" HEAD -- frontend/)" ] || [ -n "$(git status --porcelain -- frontend/)" ]
+}
+
+ui_contract() { [ "$TIER" != "T1" ] && ui_changed; }   # T2/T3 с UI: quickstart + e2e обязательны
+
+verification_file() {
+  if [ "$TIER" = "T1" ]; then echo ".ai/tasks/$ID.verification.md"; else echo "$(feature_dir)/verification.md"; fi
+}
+
+e2e_tests() { ls "$ROOT"/e2e/tests/*.spec.ts 2>/dev/null || true; }
+
+run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; код 0 — PASS или SKIP
+  local required=0 missing="" id started=0 rc out
+  if git branch --show-current | grep -qE '^T-[0-9]+'; then load; ui_contract && required=1; fi
+  echo "## E2E ($(date '+%H:%M:%S'))"
+  if [ $required -eq 1 ]; then
+    [ -f "$(quickstart_file)" ] || { echo "  ❌ нет $(quickstart_file): задача меняет frontend/, нужны сценарии проверки"; echo "E2E: FAIL"; return 1; }
+    [ -n "$(qs_ids all)" ] || { echo "  ❌ в $(quickstart_file) нет сценариев '### $ID-QSn: …'"; echo "E2E: FAIL"; return 1; }
+    for id in $(qs_ids auto); do grep -rqF "$id" "$ROOT/e2e/tests" 2>/dev/null || missing="$missing $id"; done
+    [ -z "$missing" ] || { echo "  ❌ нет e2e-тестов для сценариев:$missing (ID должен быть в названии теста)"; echo "E2E: FAIL"; return 1; }
+  fi
+  if [ -z "$(e2e_tests)" ]; then echo "E2E: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
+  if [ ! -d "$ROOT/e2e/node_modules" ]; then
+    ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "E2E: FAIL"; return 1; }
+  fi
+  if [ "${E2E_SKIP_BROWSER_INSTALL:-0}" != "1" ]; then
+    ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium)"; echo "E2E: FAIL"; return 1; }
+  fi
+  serve_load
+  if ! proc_alive frontend; then
+    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "E2E: FAIL"; return 1; }
+    started=1
+  fi
+  set +e
+  out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$FRONTEND_PORT" APP_PATH="$APP_PATH" \
+         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test 2>&1)"
+  rc=$?
+  set -e
+  echo "$out" | tail -n 30 | sed 's/^/      /'
+  if [ $started -eq 1 ]; then (cmd_serve stop) >/dev/null 2>&1 || true; fi
+  if [ $rc -eq 0 ]; then echo "E2E: PASS"; return 0; fi
+  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "E2E: FAIL"; return 1
+}
+
+check_verification() { # для done: браузерная проверка есть, зелёная и сделана на текущем коде
+  local vf c id
+  ui_changed || return 0
+  vf="$(verification_file)"
+  [ -f "$vf" ] || die "задача меняет frontend/, а $vf нет — браузерную проверку делает /task-review"
+  grep -q '^VERIFICATION: PASS' "$vf" || die "в $vf нет строки 'VERIFICATION: PASS'"
+  c="$(sed -n 's/^Commit:[[:space:]]*\([0-9a-f][0-9a-f]*\).*/\1/p' "$vf" | head -1)"
+  [ -n "$c" ] || die "в $vf нет строки 'Commit: <sha>' (берётся из вывода .ai/bin/task serve)"
+  git cat-file -e "$c^{commit}" 2>/dev/null || die "коммит $c из $vf не найден"
+  git diff --quiet "$c" HEAD -- backend/ frontend/ "$SERVE_ENV_REL" \
+    || die "код менялся после браузерной проверки ($c..HEAD) — повтори её: /task-review"
+  for id in $(qs_ids manual); do grep -qF "$id" "$vf" || die "в $vf нет ручного сценария $id"; done
+  commit_paths "docs($ID): browser verification" "$vf" || true
+}
+
 # ---------- команды ----------
 
 cmd_start() { # из main: task start T-001
@@ -327,6 +486,7 @@ cmd_pre() {
         [ -z "$left" ] || { tickets_summary; die "не все тикеты done: $(echo $left) — запусти /task-implement ещё раз"; }
       fi
       verify > /tmp/task-verify.$$ 2>&1 || true
+      run_e2e >> /tmp/task-verify.$$ 2>&1 || true
       commit_lockfiles
       if [ -n "$(git status --porcelain)" ]; then
         echo "⚠️ implementer оставил незакоммиченные изменения — коммичу их (отметь в pilot-log):"
@@ -337,6 +497,14 @@ cmd_pre() {
       echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "FIXED_POINT: main"; echo "SPEC_REF: $(spec_ref)"
       echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
       cat /tmp/task-verify.$$; rm -f /tmp/task-verify.$$
+      if ui_changed; then
+        echo "UI_CHANGED: yes"; echo "BROWSER_CHECK: required"
+        echo "VERIFICATION_FILE: $(verification_file)"
+        [ "$TIER" = "T1" ] || echo "QUICKSTART: $(quickstart_file)"
+        [ -z "$(qs_ids manual)" ] || echo "MANUAL_SCENARIOS: $(echo $(qs_ids manual))"
+      else
+        echo "UI_CHANGED: no"; echo "BROWSER_CHECK: skip"
+      fi
       ;;
     retro)
       require_status "$TF" review
@@ -545,6 +713,8 @@ cmd_done() {
   grep -q "^### Retro $ID" .ai/pilot-log.md || die "нет блока '### Retro $ID' в .ai/pilot-log.md — запусти /task-retro"
   commit_paths "docs($ID): retro" .ai/pilot-log.md || true
   verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
+  run_e2e || die "e2e не прошёл"
+  check_verification
   commit_lockfiles
   [ -z "$(git status --porcelain)" ] || die "есть незакоммиченные изменения: $(git status --porcelain | tr '\n' ' ')"
   set_field "$TF" Status done; commit_paths "chore($ID): done" "$TF" .ai/pilot-log.md || true
@@ -595,6 +765,8 @@ case "${1:-}" in
   release) cmd_release ;;
   reopen)  shift; cmd_reopen "$@" ;;
   waves)   load; tickets_report ;;
+  serve)   shift; cmd_serve "$@" ;;
+  e2e)     run_e2e ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
   done)    cmd_done ;;
   cleanup) shift; cmd_cleanup "$@" ;;
@@ -612,6 +784,9 @@ case "${1:-}" in
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
   waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL
+  serve [stop|status|stop-backend|start-backend|restart-backend]
+                   поднять приложение по .ai/serve.env (посмотреть руками или для проверки)
+  e2e              e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart
   drop NN [--force]  освободить тикет без land (удалит его worktree и ветку)
   reopen NN        вернуть в очередь тикет, застрявший in-progress в worktree задачи
 Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief,

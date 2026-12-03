@@ -31,6 +31,12 @@ implement:
   parallel_default: 2        # тикеты: сколько implementer одновременно; /task-implement спрашивает, -j N — не спрашивать
   ticket_worktrees: .ai/worktrees/{task}-t{NN}   # ветка {branch}--t{NN}; claim / sync / land / drop в .ai/bin/task
   land: fast-forward after verify                # implementer делает task sync перед отчётом
+app_check:                   # только для задач, меняющих frontend/
+  run_recipe: .ai/serve.env  # .ai/bin/task serve / e2e
+  scenarios: "quickstart.md: ### T-xxx-QSn (… [manual] — только браузерная проверка)"
+  e2e: { dir: e2e, runner: "@playwright/test", required_for: [T2, T3] }
+  browser_check: { stage: /task-review, tool: claude-in-chrome, fallback: playwright, file: verification.md, required_for: [T1, T2, T3] }
+  done_gate: "e2e PASS + VERIFICATION: PASS на коммите без последующих изменений кода"
 
 tiers:
   T1:
