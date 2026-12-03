@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import type { Alert } from '@alerts/contracts'
+import { PriceTick, type Alert } from '@alerts/contracts'
 import net from 'node:net'
 import { StreamHub } from '../src/stream/stream-hub'
 import { alertOf, startServer, type TestServer } from './support/http-server'
@@ -222,7 +222,7 @@ describe('GET /alerts/stream: prices (FR-033)', () => {
 
     const second = await open(s, 'bob')
     s.scheduler.run(500)
-    expect((await second.frames(3)).map((f) => (dataOf(f) as { symbol: string }).symbol)).toEqual([
+    expect((await second.frames(3)).map((f) => PriceTick.parse(dataOf(f)).symbol)).toEqual([
       'BTCUSDT',
       'ETHUSDT',
       'SOLUSDT',

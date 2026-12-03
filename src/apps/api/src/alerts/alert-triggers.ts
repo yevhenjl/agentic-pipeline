@@ -2,6 +2,7 @@ import { parseScaled, type PriceTick } from '@alerts/contracts'
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 import { TriggerIndex, type TrackedAlert } from '../engine/trigger-index'
 import { PriceService } from '../prices/price-service'
+import { StreamHub } from '../stream/stream-hub'
 import { UserStates } from './user-states'
 
 /**
@@ -18,6 +19,7 @@ export class AlertTriggers implements OnModuleInit, OnModuleDestroy {
     @Inject(PriceService) private readonly prices: PriceService,
     @Inject(TriggerIndex) private readonly index: TriggerIndex<TrackedAlert>,
     @Inject(UserStates) private readonly states: UserStates,
+    @Inject(StreamHub) private readonly hub: StreamHub,
   ) {}
 
   onModuleInit(): void {
@@ -36,7 +38,7 @@ export class AlertTriggers implements OnModuleInit, OnModuleDestroy {
       const state = this.states.get(tracked.userId)
       const triggered = state.book.trigger(tracked.id, tick.price, tick.ts)
       if (triggered === null) continue
-      state.journal.append('alert.triggered', triggered)
+      this.hub.publish(tracked.userId, state.journal.append('alert.triggered', triggered))
       this.logger.log(`alert triggered user=${tracked.userId} alert=${tracked.id} price=${tick.price}`)
     }
   }
