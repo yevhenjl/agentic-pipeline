@@ -284,9 +284,12 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
       }
       const raw = snapshotMessage()
       return new Promise<string>((resolve) => {
-        scheduler.setTimeout(() => {
+        // Tracked like the other timers so that close() and kill() clear it.
+        const handle = scheduler.setTimeout(() => {
+          timers = timers.filter((timer) => timer !== handle)
           resolve(raw)
         }, snapshotDelayMs)
+        timers.push(handle)
       })
     },
   }
