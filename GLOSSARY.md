@@ -1,0 +1,73 @@
+# Trading Lab
+
+Sandbox trading platform: challenges for traders and market data views such as the order book.
+
+## Order book
+
+**Order book**:
+The set of resting buy and sell interest for one trading pair, aggregated by price.
+_Avoid_: Stakan, depth chart, market depth (for the whole book)
+
+**Side**:
+One half of the order book: bids (buy interest) or asks (sell interest).
+
+**Bid**:
+A price level on the buy side; bids are ordered from the highest price down.
+_Avoid_: Buy order (a bid is aggregated, not one order)
+
+**Ask**:
+A price level on the sell side; asks are ordered from the lowest price up.
+_Avoid_: Offer, sell order
+
+**Price level**:
+A single price on one side together with the total size resting at it.
+_Avoid_: Row, entry, order
+
+**Size**:
+The quantity of the base asset resting at a price level.
+_Avoid_: Amount, volume, quantity
+
+**Total**:
+The cumulative size from the best price of a side down to and including a given price level.
+_Avoid_: Sum, depth (for one level)
+
+**Best bid / Best ask**:
+The highest bid price and the lowest ask price in the ungrouped order book.
+_Avoid_: Top of book (as a price)
+
+**Spread**:
+The best ask minus the best bid.
+
+**Mid price**:
+The arithmetic mean of the best bid and the best ask.
+_Avoid_: Mark price, last price
+
+**Crossed book**:
+An order book whose best bid is greater than or equal to its best ask; treated as corrupted.
+
+**Grouping step**:
+The price interval into which price levels are aggregated for display; bids round down, asks round up to a multiple of it.
+_Avoid_: Tick size (that is the exchange's minimum price increment), precision
+
+## Feed
+
+**Feed**:
+The stream of order book messages for one trading pair.
+_Avoid_: Stream, socket (as a domain term)
+
+**Snapshot**:
+A message carrying the full state of the order book at a given sequence number.
+
+**Delta**:
+A message carrying changed price levels since the previous sequence number; a zero size removes the level.
+_Avoid_: Update, diff, patch
+
+**Sequence number**:
+The monotonically increasing number on every snapshot and delta that orders them; written `seq`.
+
+**Gap**:
+A delta whose sequence number skips past the next expected one, meaning at least one delta was lost.
+
+**Resync**:
+Discarding the local order book and rebuilding it from a fresh snapshot plus buffered deltas.
+_Avoid_: Refresh, reload
