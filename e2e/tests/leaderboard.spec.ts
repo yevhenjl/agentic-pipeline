@@ -118,3 +118,29 @@ test('T-003-QS7: first trade on an empty tournament shows the user without reloa
   await expect(section.getByText('You have not traded in this tournament yet')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('T-003-QS8: no horizontal scroll at 375 px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  const lb = view(page)
+  await page.goto(appPath)
+  await expect(lb.status).toHaveText('live')
+  await expect(lb.topRows).toHaveCount(20)
+
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+
+  const statusBox = await lb.status.boundingBox()
+  expect(statusBox).not.toBeNull()
+  expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(innerWidth)
+  const cells = page.locator('section[aria-label="Tournament leaderboard"] .lb-move')
+  const count = await cells.count()
+  expect(count).toBeGreaterThan(0)
+  for (let i = 0; i < count; i++) {
+    const box = await cells.nth(i).boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(innerWidth)
+  }
+})
