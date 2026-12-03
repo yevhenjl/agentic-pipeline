@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Handshake refused before accept (HTTP 403) for malformed `user_id`, malformed or unknown tournament, and the 1001st open connection; closing one frees a slot (check-and-reserve without `await`).
 - [ ] On connect: `{"type":"snapshot", seq, entries: top 20, standing}` from the cache, without waiting for a tick; `standing` null without `user_id`.
