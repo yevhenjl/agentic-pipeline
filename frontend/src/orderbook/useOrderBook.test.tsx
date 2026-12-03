@@ -189,6 +189,39 @@ describe('useOrderBook: batching (D20)', () => {
   })
 })
 
+describe('useOrderBook: grouping step while the book is discarded (D13, D19, D20)', () => {
+  it('re-projects the last applied book under the new step while resyncing', async () => {
+    const h = setup()
+    await goLive(h)
+    act(() => {
+      h.transport.send(delta(102)) // gap: the book is discarded, the last rows stay visible
+    })
+    await advance(100)
+    expect(h.view().view.status).toBe('resyncing')
+    act(() => {
+      h.view().setStep(D('1'))
+    })
+    expect(h.view().view.step).toBe(D('1'))
+    expect(h.view().view.bids.map((r) => r.price)).toEqual(['100', '99', '98'])
+    expect(h.view().view.asks.map((r) => r.price)).toEqual(['102', '101'])
+  })
+
+  it('re-projects the last applied book under the new step while reconnecting', async () => {
+    const h = setup()
+    await goLive(h)
+    act(() => {
+      h.transport.drop()
+    })
+    await advance(100)
+    expect(h.view().view.status).toBe('reconnecting')
+    act(() => {
+      h.view().setStep(D('10'))
+    })
+    expect(h.view().view.bids.map((r) => r.price)).toEqual(['100', '90'])
+    expect(h.view().view.asks.map((r) => r.price)).toEqual(['110'])
+  })
+})
+
 describe('useOrderBook: reliability', () => {
   it('resyncs on a gap by fetching a new snapshot and keeps the last rows visible', async () => {
     const h = setup()
