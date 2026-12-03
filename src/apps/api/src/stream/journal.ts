@@ -4,6 +4,9 @@ export const MAX_JOURNAL_EVENTS = 200
 
 export type AlertEvent = Extract<StreamEvent, { type: 'alert.created' | 'alert.cancelled' | 'alert.triggered' }>
 
+/** What a new stream starts with: the missed events, or a `resync` when replay is impossible (FR-032). */
+export type JournalStart = { readonly replay: readonly AlertEvent[] } | { readonly resync: true }
+
 /** Per-user journal of the last 200 `alert.*` events (D24, ADR-0003). `seq` counts from 1. */
 export class Journal {
   private readonly kept: AlertEvent[] = []
@@ -22,6 +25,11 @@ export class Journal {
   /** `<epoch>-0` while no event has been appended. */
   lastEventId(): string {
     return formatEventId(this.epoch, this.lastSeq)
+  }
+
+  /** Stub: replaced by the real start rule. */
+  since(_lastEventId: string | undefined): JournalStart {
+    return { replay: [] }
   }
 
   events(): readonly AlertEvent[] {
