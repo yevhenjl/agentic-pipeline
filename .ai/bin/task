@@ -404,6 +404,16 @@ run_check() { # name dir cmd...
   echo "$out" | tail -n 12 | sed 's/^/      /'
 }
 
+node_check() { # пусто и код 0, если node не старше .nvmrc; иначе причина и код 1
+  local need have
+  need="$(head -1 "$ROOT/.nvmrc" 2>/dev/null | tr -d 'v ' | cut -d. -f1)"; [ -n "$need" ] || return 0
+  command -v node >/dev/null 2>&1 || { echo "node не найден, нужен $need+ (.nvmrc)"; return 1; }
+  have="$(node -p 'process.versions.node.split(".")[0]')"
+  [ "$have" -ge "$need" ] && return 0
+  echo "node $(node -v), нужен $need+ (.nvmrc): nvm install && nvm use (или fnm use), затем перезапусти claude"
+  return 1
+}
+
 verify() {
   VERIFY_OK=1; local any=0
   echo "## Verify ($(date '+%H:%M:%S'))"
@@ -415,9 +425,14 @@ verify() {
   fi
   if [ -f frontend/package.json ]; then
     any=1; echo "frontend:"
-    run_check "vitest" frontend npm test -- --run
-    run_check "tsc" frontend npx tsc -b   # --noEmit по solution-style tsconfig Vite ничего не проверяет
-    run_check "lint" frontend npm run lint
+    local nmsg
+    if nmsg="$(node_check)"; then
+      run_check "vitest" frontend npm test -- --run
+      run_check "tsc" frontend npx tsc -b   # --noEmit по solution-style tsconfig Vite ничего не проверяет
+      run_check "lint" frontend npm run lint
+    else
+      echo "  ❌ node: $nmsg"; VERIFY_OK=0   # на старом node vitest падает непонятно (T-003: CloseEvent есть только в Node 23+)
+    fi
   fi
   [ $any -eq 1 ] || { echo "  ⚠️ нет backend/pyproject.toml и frontend/package.json — проверять нечего"; VERIFY_OK=0; }
   if [ $VERIFY_OK -eq 1 ]; then echo "VERIFY: PASS"; else echo "VERIFY: FAIL"; fi
@@ -568,6 +583,7 @@ run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL
   fi
   if [ -z "$(e2e_tests)" ]; then echo "$label: SKIP (нет e2e/tests/*.spec.ts)"; return 0; fi
   if [ "$only" = smoke ] && [ ! -f "$ROOT/e2e/tests/smoke.spec.ts" ]; then echo "$label: SKIP (нет e2e/tests/smoke.spec.ts)"; return 0; fi
+  local nmsg; nmsg="$(node_check)" || { echo "  ❌ node: $nmsg"; echo "$label: FAIL"; return 1; }
   if [ ! -d "$ROOT/e2e/node_modules" ]; then
     ( cd "$ROOT/e2e" && npm ci --no-audit --no-fund >/dev/null 2>&1 ) || { echo "  ❌ npm ci в e2e/ не прошёл"; echo "$label: FAIL"; return 1; }
   fi

@@ -13,6 +13,10 @@ for bin in git uvx npx claude; do
   command -v "$bin" >/dev/null || { echo "Не найден $bin — установи и повтори." >&2; exit 1; }
 done
 
+need_node="$(head -1 .nvmrc | tr -d 'v ' | cut -d. -f1)"
+have_node="$(node -p 'process.versions.node.split(".")[0]')"
+[ "$have_node" -ge "$need_node" ] || { echo "Нужен Node.js $need_node+ (.nvmrc), а стоит $(node -v): nvm install && nvm use, затем повтори." >&2; exit 1; }
+
 [ -d .git ] || git init -q -b main
 
 echo "==> spec-kit ${SPECKIT_REF} (интеграция claude, команды только по /speckit-*)"

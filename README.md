@@ -22,7 +22,7 @@
 
 ## 0. Установка (один раз, ~5 минут)
 
-Нужны `git`, `uv`, Node.js (для `npx`) и Claude Code.
+Нужны `git`, `uv`, Node.js 24+ и Claude Code. Версия Node закреплена в `.nvmrc` (`nvm install && nvm use`, fnm читает тот же файл) и в `engines` у `frontend/` и `e2e/`: с `engine-strict` (`.npmrc`) `npm ci` на старой версии сразу падает, а `.ai/bin/task verify` пишет `❌ node`. На Node 22 vitest падает на `CloseEvent is not defined`.
 
 ```bash
 ./bootstrap.sh
