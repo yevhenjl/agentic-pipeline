@@ -67,17 +67,21 @@ describe('createFetchTransport.openStream (FR-039, D32)', () => {
 
   test.each([429, 502, 504, 401])('status %i rejects', async (status) => {
     const { transport } = recorder(() => Promise.resolve(new Response('{}', { status })))
-    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow()
+    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow(
+      `stream answered ${String(status)}`,
+    )
   })
 
   test('a 200 without a body rejects', async () => {
     const { transport } = recorder(() => Promise.resolve(new Response(null, { status: 200 })))
-    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow()
+    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow(
+      'stream answered 200',
+    )
   })
 
   test('a network error rejects', async () => {
     const { transport } = recorder(() => Promise.reject(new TypeError('fetch failed')))
-    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow()
+    await expect(transport.openStream('k3j9x0aa-7', new AbortController().signal)).rejects.toThrow('fetch failed')
   })
 })
 
@@ -100,6 +104,6 @@ describe('createFetchTransport.fetchSnapshot (FR-040, D33)', () => {
     ['a network error', () => Promise.reject(new TypeError('fetch failed'))],
   ])('%s is a failed fetch', async (_name, respond) => {
     const { transport } = recorder(respond)
-    await expect(transport.fetchSnapshot(new AbortController().signal)).rejects.toThrow()
+    await expect(transport.fetchSnapshot(new AbortController().signal)).rejects.toBeInstanceOf(Error)
   })
 })
