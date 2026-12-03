@@ -382,3 +382,73 @@ test('T-004-QS15: identity cannot be chosen by the browser', async ({ page, requ
   expect((await request.post(`${baseURL}/api/__test/ticks`, { data: {} })).status()).toBe(404)
   expect((await request.get(`${baseURL}/api/alerts/../__test/ticks`)).status()).toBe(404)
 })
+
+test('T-004-QS17: create an alert without a note', async ({ page }) => {
+  const ui = view(page)
+  const posts: (string | null)[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/alerts') posts.push(request.postData())
+  })
+  await openLive(page, freshUser(), appPath)
+  await expect(ui.empty).toBeVisible()
+
+  // 1. An empty note is left out of the request.
+  await ui.symbol.selectOption('BTCUSDT')
+  await ui.up.check()
+  await ui.level.fill('100000')
+  await ui.submit.click()
+  await expect(ui.rows).toHaveCount(1, { timeout: 2_000 })
+  const row = cells(ui.rows.first())
+  await expect(row.symbol).toHaveText('BTCUSDT')
+  await expect(row.condition).toHaveText('↑')
+  await expect(row.level).toHaveText('100000')
+  await expect(row.note).toHaveText('')
+  await expect(row.status).toContainText('active')
+  await expect(ui.formError).toHaveCount(0)
+  expect(posts).toHaveLength(1)
+  const sent: unknown = JSON.parse(posts[0] ?? 'null')
+  expect(sent).toEqual({ symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' })
+
+  // 2. A rejection of the same form is still one error line, with nothing under Note.
+  await ui.level.fill('90000')
+  await ui.submit.click()
+  await expect(ui.formError).toHaveCount(1, { timeout: 2_000 })
+  await expect(ui.formError).toContainText(/already crossed/)
+  await expect(ui.note).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(ui.rows).toHaveCount(1)
+})
+
+test('T-004-QS18: the page fits 375 px with data', async ({ page }) => {
+  const ui = view(page)
+  const uid = freshUser()
+  await createAlert(uid, { symbol: 'SOLUSDT', level: '123456789012.12345678', note: 'x'.repeat(140) })
+  await createAlert(uid, { level: '100000.5', note: 'take profit' })
+  await createAlert(uid, { level: '100000' })
+  await injectTick('BTCUSDT', '100000.12')
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  await openLive(page, uid, appPath)
+  await expect(ui.rows).toHaveCount(3)
+  await expect(ui.rows.filter({ hasText: 'triggered' })).toHaveCount(1, { timeout: 2_000 })
+
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth)
+
+  for (const index of [0, 1, 2]) {
+    const row = cells(ui.rows.nth(index))
+    const visible = [row.symbol, row.level, row.status]
+    if ((await row.cancel.count()) > 0) visible.push(row.cancel)
+    for (const target of visible) {
+      await expect(target).toBeVisible()
+      const box = await target.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box?.x).toBeGreaterThanOrEqual(0)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(innerWidth)
+    }
+  }
+  // The longest level is shown whole (it may wrap, never be cut).
+  await expect(ui.rows.filter({ hasText: '123456789012.12345678' })).toHaveCount(1)
+})
