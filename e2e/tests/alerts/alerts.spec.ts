@@ -247,7 +247,10 @@ test('T-004-QS10: an alerts API restart forces a resync', async ({ page, console
   await expect(ui.indicator).toHaveText('live', { timeout: 15_000 })
   await expect(ui.empty).toBeVisible()
   await expect(ui.rows).toHaveCount(0)
-  expect(consoleErrors).toEqual([])
+  // The relay answers 502/504 by contract while the API is down; the browser logs those itself.
+  // Every other console error and every page error still fails the scenario.
+  const relayDown = /^Failed to load resource: the server responded with a status of (502|504)\b/
+  expect(consoleErrors.filter((message) => !relayDown.test(message))).toEqual([])
 })
 
 test('T-004-QS11: reconnect backs off and recovers after repeated failures', async ({ page }) => {
@@ -330,8 +333,14 @@ test('T-004-QS14: many triggers at once collapse into "+N more"', async ({ page 
   for (let i = 0; i < 5; i += 1) await expect(cells(ui.rows.nth(i)).status).toContainText('triggered', { timeout: 1_000 })
   await expect(ui.toasts).toHaveCount(3)
   await expect(ui.more).toHaveText('+2 more')
+  const tickAt = Date.now()
 
-  await expect(ui.toasts).toHaveCount(0, { timeout: 10_000 })
+  // Each toast lasts 8 s from when it becomes visible: the queued two replace the first three.
+  await expect(ui.toasts).toHaveCount(2, { timeout: 10_000 })
+  await expect(ui.more).toHaveCount(0)
+  await expect(ui.toasts.filter({ hasText: '97400' })).toHaveCount(1)
+  await expect(ui.toasts.filter({ hasText: '97500' })).toHaveCount(1)
+  await expect(ui.toasts).toHaveCount(0, { timeout: 18_000 - (Date.now() - tickAt) })
 })
 
 test('T-004-QS15: identity cannot be chosen by the browser', async ({ page, request, baseURL, browser }) => {

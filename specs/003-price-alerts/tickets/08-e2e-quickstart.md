@@ -6,12 +6,12 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] One test per scenario T-004-QS1 … T-004-QS15 in `e2e/tests/alerts/`, the scenario ID in each test title; QS16 stays manual.
 - [x] Helpers in `e2e/tests/alerts/` (or `e2e/support/`): fresh user per test, create alert via `API_URL`, inject tick with strictly increasing `ts`, set `uid` cookie, block/unblock the stream route.
 - [x] Tests use only the UI contract names from the plan (roles, labels), no CSS classes.
 - [x] Shared smoke test passes for the alerts recipe (`#root`, no console errors, 375 px).
 - [x] `.ai/serve.d/alerts.env` matches how the apps are launched.
-- [ ] `.ai/bin/task e2e` → `E2E: PASS` (T-003 tests still green on the default recipe).
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] `.ai/bin/task e2e` → `E2E: PASS` (T-003 tests still green on the default recipe).
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.
