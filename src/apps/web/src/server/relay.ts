@@ -10,6 +10,8 @@ export type RelayOptions = {
 export type Relay = {
   /** Relays `request` to `upstreamPath` of the alerts API, adding the identity from the cookie. */
   forward(request: Request, upstreamPath: string): Promise<Response>
+  /** Like `forward` for the event stream: the browser's abort aborts the upstream, the body is passed through unbuffered. */
+  forwardStream(request: Request, upstreamPath: string): Promise<Response>
 }
 
 // The only request headers that reach the alerts API (contracts/http-api.md, "Relay behaviour").
@@ -86,7 +88,11 @@ export function createRelay(options: RelayOptions): Relay {
     }
   }
 
-  return { forward }
+  function forwardStream(_request: Request, _upstreamPath: string): Promise<Response> {
+    return Promise.resolve(errorResponse(500, 'not_implemented', 'stub'))
+  }
+
+  return { forward, forwardStream }
 }
 
 function toBrowserResponse(upstream: Response): Response {
