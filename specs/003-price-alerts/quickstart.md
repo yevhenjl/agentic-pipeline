@@ -110,6 +110,16 @@ UI landmarks used by the tests (plan → "UI contract"): connection indicator `r
 2. As `$U` (cookie), send `POST /api/alerts` from the page context with an extra header `X-User-Id: someone-else`. **See**: `201`; the alert appears in `$U`'s list; `GET {API}/alerts` as `someone-else` returns no alerts.
 3. **See**: `POST /api/__test/ticks` and `GET /api/alerts/../__test/ticks` on the web origin answer 404.
 
+### T-004-QS17: Create an alert without a note
+
+1. Signed in, empty list. Fill BTCUSDT, crossing up, level `100000`, leave Note empty, submit. **See** within 2 s: one row BTCUSDT ↑ `100000` `active` with an empty note; no error on the page; the `POST /api/alerts` request body has no `note` field.
+2. Submit BTCUSDT, crossing up, level `90000`, Note empty. **See**: the one error line for an already crossed level (as in QS3), no field error under Note.
+
+### T-004-QS18: The page fits 375 px with data
+
+1. Create via API for `$U`: SOLUSDT crossing up `123456789012.12345678` with a 140-character note, BTCUSDT crossing up `100000.5` with note `take profit`, and one triggered alert (crossing up `100000`, then tick `100000.12`).
+2. Open `/alerts` at a 375 px wide viewport. **See**: `document.documentElement.scrollWidth <= window.innerWidth`; every row's symbol, level, status and the Cancel button are visible without scrolling sideways.
+
 ### T-004-QS16: Look and feel [manual]
 
 1. Desktop and 375 px wide: the form, current price, indicator and list fit without horizontal scrolling; ↑/↓ readable; triggered rows distinguishable from active and cancelled.
