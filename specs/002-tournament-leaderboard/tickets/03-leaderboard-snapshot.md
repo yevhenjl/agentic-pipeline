@@ -4,13 +4,13 @@
 
 **Blocked by:** 01
 
-**Status:** in-progress
+**Status:** done
 
-- [ ] Equity and PnL % per FR-017; worked example: cash 5150 + 0.05 BTC at 97970 → `"0.49"`.
-- [ ] PnL formatting: 2 decimals half-up (tested at `x.xx5`, positive and negative), `"-0.00"` → `"0.00"`.
-- [ ] Competition ranking on exact PnL (1, 2, 2, 4), ties ordered by `user_id`; exact 0.004 vs 0.001 → ranks 1 and 2, both `"0.00"`.
-- [ ] Ranking recomputed only on the 500 ms tick (lifespan task, injected sleep); `seq` starts at 0 with no entries, +1 only on a tick where participants, any rank or any rounded PnL changed; reads never recompute (a trade is invisible until the next tick).
-- [ ] Response `{seq, entries, standing}`; `limit` default 20, 1 and 100 accepted, 0 / 101 / non-int → 422; `limit` inside a tie cuts by position.
-- [ ] `standing`: null without `X-User-Id` or for a non-participant; filled for a participant inside and outside the top; invalid header → 401; unknown tournament → 404.
-- [ ] Seeding (seeded random, direct state, no trades): `bot-01`…`bot-30` with equity in [9800, 10200], 0–100 % in BTC/ETH at start prices, no floats; `demo-user` with cash 9950, no positions, PnL `"-0.50"`; with seed `"0"` the tournament is empty.
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] Equity and PnL % per FR-017; worked example: cash 5150 + 0.05 BTC at 97970 → `"0.49"`.
+- [x] PnL formatting: 2 decimals half-up (tested at `x.xx5`, positive and negative), `"-0.00"` → `"0.00"`.
+- [x] Competition ranking on exact PnL (1, 2, 2, 4), ties ordered by `user_id`; exact 0.004 vs 0.001 → ranks 1 and 2, both `"0.00"`.
+- [x] Ranking recomputed only on the 500 ms tick (lifespan task, injected sleep); `seq` starts at 0 with no entries, +1 only on a tick where participants, any rank or any rounded PnL changed; reads never recompute (a trade is invisible until the next tick).
+- [x] Response `{seq, entries, standing}`; `limit` default 20, 1 and 100 accepted, 0 / 101 / non-int → 422; `limit` inside a tie cuts by position.
+- [x] `standing`: null without `X-User-Id` or for a non-participant; filled for a participant inside and outside the top; invalid header → 401; unknown tournament → 404.
+- [x] Seeding (seeded random, direct state, no trades): `bot-01`…`bot-30` with equity in [9800, 10200], 0–100 % in BTC/ETH at start prices, no floats; `demo-user` with cash 9950, no positions, PnL `"-0.50"`; with seed `"0"` the tournament is empty.
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.

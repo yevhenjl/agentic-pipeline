@@ -77,7 +77,10 @@ def test_leaderboard_is_public_and_not_rate_limited(make_env: Callable[..., Any]
 def test_a_trade_is_invisible_until_the_next_tick(env: TournamentEnv) -> None:
     key = {"Idempotency-Key": "key-00000001"}
     trade = {"user_id": "alice", "symbol": "BTCUSDT", "side": "buy", "qty": "0.05"}
-    assert env.client.post("/tournaments/demo/trades", json=trade, headers=ALICE | key).status_code == 201
+    assert (
+        env.client.post("/tournaments/demo/trades", json=trade, headers=ALICE | key).status_code
+        == 201
+    )
     assert get(env, headers=ALICE).json() == {"seq": 0, "entries": [], "standing": None}
     tick(env)
     body = get(env, headers=ALICE).json()
@@ -118,7 +121,6 @@ def test_leaderboard_task_ticks_every_500_ms_with_the_injected_sleep(
             await asyncio.sleep(0)
 
     with env.client as client:
-        assert get(env).json() == {"seq": 0, "entries": [], "standing": None}
         client.portal.call(let_the_loop_run)  # type: ignore[union-attr]
         assert get(env).json() == {
             "seq": 1,

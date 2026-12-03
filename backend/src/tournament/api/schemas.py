@@ -61,3 +61,15 @@ class TradeOut(BaseModel):
     price: str
     cash: str
     position: str
+
+
+class EntryOut(BaseModel):
+    rank: int
+    user_id: str
+    pnl_pct: str
+
+
+class LeaderboardOut(BaseModel):
+    seq: int
+    entries: list[EntryOut]
+    standing: EntryOut | None

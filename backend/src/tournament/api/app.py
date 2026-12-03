@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import FastAPI, Header, Path, Request
+from fastapi import FastAPI, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
 
 from shared.rate_limiter import TokenBucketLimiter
@@ -22,15 +22,24 @@ from tournament.api.schemas import (
     IDEMPOTENCY_KEY_PATTERN,
     TOURNAMENT_ID_PATTERN,
     ApiError,
+    EntryOut,
     ErrorOut,
+    LeaderboardOut,
     TradeIn,
     TradeOut,
 )
-from tournament.config import PRICE_TICK_S, START_PRICES, TOURNAMENTS, Settings
+from tournament.config import (
+    LEADERBOARD_TICK_S,
+    PRICE_TICK_S,
+    START_PRICES,
+    TOURNAMENTS,
+    Settings,
+)
 from tournament.domain.decimals import format_decimal
 from tournament.domain.idempotency import Conflict, IdempotencyStore
 from tournament.domain.prices import PriceService, PriceWalk
-from tournament.domain.ranking import LeaderboardBook
+from tournament.domain.ranking import LeaderboardBook, RankedEntry
+from tournament.domain.seeding import seed_demo
 from tournament.domain.trading import SYMBOLS, Rejection, execute_trade
 
 Clock = Callable[[], datetime]
@@ -54,13 +63,23 @@ def create_app(
         async def tick_prices() -> None:
             prices.tick()
 
-        task = asyncio.create_task(run_periodic(PRICE_TICK_S, tick_prices, sleep))
+        async def tick_leaderboards() -> None:
+            snapshot = {symbol: prices.current(symbol) for symbol in SYMBOLS}
+            for book in books.values():
+                book.tick(snapshot)
+
+        tasks = [
+            asyncio.create_task(run_periodic(PRICE_TICK_S, tick_prices, sleep)),
+            asyncio.create_task(run_periodic(LEADERBOARD_TICK_S, tick_leaderboards, sleep)),
+        ]
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
 
     app = FastAPI(title="Tournament leaderboard", lifespan=lifespan)
 
@@ -138,7 +157,33 @@ def create_app(
         idempotency.store(scope, idempotency_key, fingerprint, status, content)
         return JSONResponse(status_code=status, content=content)
 
+    # Reads come from the ranking cached on the last tick and never recompute (ADR-0001).
+    @app.get(
+        "/tournaments/{tournament_id}/leaderboard",
+        response_model=LeaderboardOut,
+        responses={401: {"model": ErrorOut}, 404: {"model": ErrorOut}},
+    )
+    async def get_leaderboard(
+        tournament_id: Annotated[str, Path(pattern=TOURNAMENT_ID_PATTERN)],
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        x_user_id: Annotated[str | None, Header()] = None,
+    ) -> LeaderboardOut:
+        user = None if x_user_id is None else authenticate(x_user_id)
+        book = books.get(tournament_id)
+        if book is None:
+            raise ApiError(404, "tournament_not_found", "no such tournament")
+        standing = None if user is None else book.standing(user)
+        return LeaderboardOut(
+            seq=book.seq,
+            entries=[_entry_out(entry) for entry in book.top(limit)],
+            standing=None if standing is None else _entry_out(standing),
+        )
+
     return app
+
+
+def _entry_out(entry: RankedEntry) -> EntryOut:
+    return EntryOut(rank=entry.rank, user_id=entry.user_id, pnl_pct=entry.pnl_pct)
 
 
 def _utc_now() -> datetime:
@@ -152,9 +197,15 @@ def _new_trade_id() -> str:
 # Invalid settings fail here, at import, i.e. at startup (FR-003).
 def build_default_app(env: Mapping[str, str]) -> FastAPI:
     settings = Settings.from_env(env)
+    books = {tournament_id: LeaderboardBook(tournament_id) for tournament_id in TOURNAMENTS}
+    prices = PriceWalk(START_PRICES, random.Random())
+    if settings.seed_demo:
+        # Seed and rank at once, so the first read is already populated (FR-036).
+        seed_demo(books["demo"], random.Random())
+        books["demo"].tick({symbol: prices.current(symbol) for symbol in SYMBOLS})
     return create_app(
-        books={tournament_id: LeaderboardBook(tournament_id) for tournament_id in TOURNAMENTS},
-        prices=PriceWalk(START_PRICES, random.Random()),
+        books=books,
+        prices=prices,
         limiter=TokenBucketLimiter(
             settings.rate_limit_capacity, settings.rate_limit_refill_per_second
         ),
