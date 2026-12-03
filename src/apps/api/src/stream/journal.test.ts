@@ -44,6 +44,67 @@ describe('Journal', () => {
     expect(journal.lastEventId()).toBe('k3j9x0aa-201')
   })
 
+  describe('since (contracts/sse-stream.md start table)', () => {
+    function journalOf(count: number): Journal {
+      const journal = new Journal('k3j9x0aa')
+      for (let i = 1; i <= count; i += 1) journal.append('alert.created', alert(i))
+      return journal
+    }
+    const ids = (start: ReturnType<Journal['since']>): string[] | 'resync' =>
+      'resync' in start ? 'resync' : start.replay.map((e) => e.id)
+
+    test('absent header: live events only (nothing to replay)', () => {
+      expect(ids(journalOf(3).since(undefined))).toEqual([])
+    })
+
+    test.each(['', 'garbage', 'k3j9x0aa', 'k3j9x0aa-', 'k3j9x0aa-01', 'k3j9x0aa--1', 'K3J9X0AA-1', 'k3j9x0a-1', 'k3j9x0aa-1x'])(
+      'malformed %p → resync',
+      (value) => {
+        expect(ids(journalOf(3).since(value))).toBe('resync')
+      },
+    )
+
+    test('another epoch → resync, whatever the seq', () => {
+      expect(ids(journalOf(3).since('zzzzzzzz-2'))).toBe('resync')
+      expect(ids(journalOf(3).since('zzzzzzzz-0'))).toBe('resync')
+    })
+
+    test('same epoch, seq ahead of the newest → resync', () => {
+      expect(ids(journalOf(3).since('k3j9x0aa-4'))).toBe('resync')
+      expect(ids(new Journal('k3j9x0aa').since('k3j9x0aa-1'))).toBe('resync')
+    })
+
+    test('seq 0 with the journal still starting at 1 → replay everything kept', () => {
+      expect(ids(journalOf(3).since('k3j9x0aa-0'))).toEqual(['k3j9x0aa-1', 'k3j9x0aa-2', 'k3j9x0aa-3'])
+    })
+
+    test('seq 0 on an empty journal → replay nothing (no resync)', () => {
+      expect(ids(new Journal('k3j9x0aa').since('k3j9x0aa-0'))).toEqual([])
+    })
+
+    test('seq 0 after an eviction (journal starts at 2) → resync', () => {
+      expect(ids(journalOf(MAX_JOURNAL_EVENTS + 1).since('k3j9x0aa-0'))).toBe('resync')
+    })
+
+    test('seq within the kept events → the events after it, in order', () => {
+      expect(ids(journalOf(5).since('k3j9x0aa-2'))).toEqual(['k3j9x0aa-3', 'k3j9x0aa-4', 'k3j9x0aa-5'])
+      expect(ids(journalOf(5).since('k3j9x0aa-1'))).toEqual(['k3j9x0aa-2', 'k3j9x0aa-3', 'k3j9x0aa-4', 'k3j9x0aa-5'])
+    })
+
+    test('seq equal to the newest → nothing to replay and no resync', () => {
+      expect(ids(journalOf(5).since('k3j9x0aa-5'))).toEqual([])
+    })
+
+    test('seq older than the kept events → resync; the oldest kept seq itself is replayable', () => {
+      const journal = journalOf(MAX_JOURNAL_EVENTS + 5) // kept: 6..205
+      expect(ids(journal.since('k3j9x0aa-5'))).toBe('resync')
+      expect(ids(journal.since('k3j9x0aa-1'))).toBe('resync')
+      const fromFirst = ids(journal.since('k3j9x0aa-6'))
+      expect(fromFirst).toHaveLength(MAX_JOURNAL_EVENTS - 1)
+      expect(fromFirst === 'resync' ? null : fromFirst[0]).toBe('k3j9x0aa-7')
+    })
+  })
+
   test('each journal counts for itself (seq from 1 per user)', () => {
     const a = new Journal('k3j9x0aa')
     const b = new Journal('k3j9x0aa')

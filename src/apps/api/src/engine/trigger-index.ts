@@ -9,6 +9,9 @@ import { Heap } from './heap'
 /** What the index needs of an alert; a full `Alert` fits. */
 export type IndexedAlert = Pick<Alert, 'id' | 'symbol' | 'condition' | 'level' | 'createdAt'>
 
+/** An indexed alert together with its owner, so a triggered alert finds its user's book. */
+export type TrackedAlert = Alert & { readonly userId: string }
+
 export interface TriggerIndexOptions {
   /** Called for every comparison (heap order and level against price); the complexity test counts them. */
   readonly onCompare?: () => void

@@ -8,6 +8,7 @@ import {
 } from '@alerts/contracts'
 import { ApiError } from '../common/api-error'
 import type { PriceBook } from '../prices/price-book'
+import type { AlertEvent } from '../stream/journal'
 import type { UserState } from './user-states'
 
 export const MAX_BODY_BYTES = 4096
@@ -23,6 +24,8 @@ export interface CreateAlertDeps {
   readonly state: UserState
   readonly prices: PriceBook
   readonly log: (message: string) => void
+  /** Called with the `alert.created` event right after it is journaled (trigger index and stream hooks). */
+  readonly onCreated: (event: AlertEvent) => void
 }
 
 export interface CreateAlertResponse {
@@ -91,7 +94,7 @@ export async function createAlert(command: CreateAlertCommand, deps: CreateAlert
     return response
   }
 
-  journal.append('alert.created', result.alert)
+  deps.onCreated(journal.append('alert.created', result.alert))
   idempotency.store(key, fingerprint, 201, result.alert)
   deps.log(`alert created user=${command.userId} alert=${result.alert.id} key=${key}`)
   return { status: 201, body: result.alert }

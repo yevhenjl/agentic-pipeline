@@ -23,7 +23,7 @@ function harness(prices = new PriceBook()): Harness {
     states,
     prices,
     logs,
-    deps: (userId) => ({ state: states.get(userId), prices, log: (m) => logs.push(m) }),
+    deps: (userId) => ({ state: states.get(userId), prices, log: (m) => logs.push(m), onCreated: () => undefined }),
   }
 }
 
