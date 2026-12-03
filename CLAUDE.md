@@ -76,7 +76,8 @@
 
 - `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
 - `frontend/`: React 19, TypeScript 7 strict, Vite, Vitest + jsdom + Testing Library, oxlint с type-aware правилами (`.oxlintrc.json`, `--deny-warnings`). Каркас уже в репозитории. `typecheck` — `tsc -b`: `--noEmit` по solution-style tsconfig Vite ничего не проверяет.
-- Сейчас обе части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
+- `src/` (T-004, ценовые алерты): монорепозиторий на bun workspaces (`src/package.json`, `src/bun.lock`; npm не используется). `src/apps/api`: NestJS 12 на рантайме Bun, тесты `bun test`. `src/apps/web`: Next.js 16 (App Router) на Node 24, Vitest + jsdom + Testing Library. `src/packages/contracts`: Zod-схемы и чистые функции, общие для api и web, отдаются исходниками TS без сборки, тесты `bun test`. Везде TypeScript 7 strict, `typecheck` — `tsc -b`, oxlint type-aware с `--deny-warnings`.
+- Сейчас все части без внешних зависимостей (in-memory). PostgreSQL, Redis и Kafka обсуждаются в `plan.md` в разделе «Scaling notes», в код без моего решения не идут.
 
 ## Agent skills
 

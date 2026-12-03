@@ -24,3 +24,6 @@
 
 backend   python  no
 frontend  node    yes
+src/apps/api            node  no
+src/apps/web            node  yes
+src/packages/contracts  node  no
