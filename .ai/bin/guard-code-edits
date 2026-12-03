@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""PreToolUse hook: only the implementer subagent may edit backend/ and frontend/.
+
+Claude Code passes agent_type in the hook input when the tool call comes from
+a subagent. Edits from the main session (or any other agent) to code paths are
+denied with a reason that tells the model to delegate. Escape hatch for a human
+who really wants the main session to edit code: start claude with
+TASK_MAIN_EDITS=1.
+"""
+
+import json
+import os
+import sys
+
+CODE_DIRS = ("backend/", "frontend/")
+
+
+def main():
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    if data.get("agent_type") == "implementer" or os.environ.get("TASK_MAIN_EDITS") == "1":
+        return 0
+    tool_input = data.get("tool_input") or {}
+    path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    if not path:
+        return 0
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    rel = os.path.relpath(os.path.realpath(os.path.join(root, path)), os.path.realpath(root))
+    rel = rel.replace(os.sep, "/")
+    if rel.startswith("../") or not rel.startswith(CODE_DIRS):
+        return 0
+    who = data.get("agent_type") or "main session"
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                "Blocked for %s: code in backend/ and frontend/ is written only by the "
+                "`implementer` subagent. Delegate with the Agent tool (subagent_type: "
+                "implementer) instead of editing it yourself." % who
+            ),
+        }
+    }))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,10 +1,7 @@
 ---
 name: task-implement
-description: Pipeline stage "implement" for the current task — commits the plan and breakdown, sets Status in-progress, and runs the implementation in the Sonnet implementer subagent (whole tasks.md, or one ticket per run).
+description: Pipeline stage "implement" for the current task — commits the plan and breakdown, sets Status in-progress, and delegates the implementation to the Sonnet implementer subagent (whole tasks.md, task + decisions for T1, or one ticket per run).
 disable-model-invocation: true
-context: fork
-agent: implementer
-background: false
 allowed-tools: Bash(.ai/bin/task *)
 ---
 
@@ -14,14 +11,12 @@ allowed-tools: Bash(.ai/bin/task *)
 
 ## Your job
 
-You are running as the `implementer` subagent. Follow your agent rules. What to build depends on `BREAKDOWN` above:
+You are the main session. You do not implement anything yourself: do not read or edit code, do not run tests, do not commit. Code in `backend/` and `frontend/` is blocked for the main session by a hook.
 
-- `tasks` (T2): follow the spec-kit **implement** workflow below for `FEATURE_DIR`. When it finishes, follow the **converge** workflow. If converge appends new tasks, run implement again for them. Stop when converge reports `Converged` or after 3 implement→converge rounds. Where a workflow refers to the user's input, there is none beyond this message.
-- `tickets` (T3): build **only** `TICKET_FILE`. The spec is `SPEC`, the plan is `FEATURE_DIR/plan.md`. For each acceptance criterion, write a test that fails at the current commit, then make it pass. When every criterion is met: tick its checkbox, set the ticket's line to `**Status:** done` (exact format), and commit that together with the last code change. Do not start another ticket.
-- `none` (T1): there is no spec-kit material. The spec is `TASK_FILE` plus `DECISIONS_FILE`; its "Technical direction" and "Test seams" sections replace the plan. If either section is missing, stop and report it as a blocking question. Work in vertical slices, tests first, one commit per slice.
+1. Call the Agent tool exactly once, in the foreground (not in the background), with `subagent_type: "implementer"` and this prompt, filled from the gate output above:
 
-Finish with `.ai/bin/task verify` and the report format from your rules.
+   > Implement the current task <TASK_ID> (BREAKDOWN: <BREAKDOWN>). Start with `.ai/bin/task brief` and follow your agent rules.
 
-## spec-kit instructions (only for BREAKDOWN = tasks)
-
-!`.ai/bin/task inject-implement`
+   Add nothing else to the prompt: the subagent reads the task, decisions, spec and plan itself.
+2. When the subagent returns, show the user its report as is. Then add one line with the next step: for `BREAKDOWN: tickets` — run `/task-implement` again while tickets remain; otherwise — run `/task-review`.
+3. If the Agent tool is unavailable or the subagent fails to start, stop and tell the user. Do not fall back to implementing in this session.
