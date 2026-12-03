@@ -43,10 +43,13 @@ claude
 
 Статусы, коммиты этапов, ворота, verify и merge делает скрипт `.ai/bin/task`. Руками ничего править и коммитить не нужно: каждый `/task-*` сначала коммитит результат предыдущего этапа, проверяет ворота и ставит `Status:`. Если ворота не пройдены, skill прерывается с сообщением `⛔ task: …`.
 
-```bash
-.ai/bin/task start T-001          # из main: worktree ../trading-lab-T-001 + ветка
-cd ../trading-lab-T-001 && claude
+В Claude Code, открытом в основной папке на `main`:
+
 ```
+/task-start T-001
+```
+
+Skill создаёт worktree `.claude/worktrees/<ветка>` и ветку, копирует `node_modules`, переводит эту же сессию в worktree (инструмент `EnterWorktree`) и прогоняет verify. Выходить из Claude Code и делать `cd` не нужно. Из терминала то же одной командой: `claude "/task-start T-001"`. Если main грязный, skill покажет, какие файлы мешают.
 
 Запиши в `.ai/pilot-log.md` время начала и `/usage`.
 
@@ -61,7 +64,7 @@ cd ../trading-lab-T-001 && claude
 | 7 | `/task-retro` | Opus | Ранжированные предложения по окружению агента. Выбери, какие применить; блок Retro в журнал агент запишет сам |
 | 8 | `/task-done` | — | Скрипт проверит retro и verify и смёржит в main |
 
-После `/task-done` закрой Claude Code и выполни `.ai/bin/task cleanup T-001` из основной папки.
+`/task-done` после merge возвращает сессию в основную папку (`ExitWorktree`) и удаляет worktree и ветку (`.ai/bin/task cleanup`). Следующая задача: `/clear`, затем `/task-start T-002`.
 
 `/clear` после этапов 1, 2 и 4, если `/context` показывает больше половины. Состояние живёт в файлах и коммитах, поэтому после `/clear` ничего не теряется.
 

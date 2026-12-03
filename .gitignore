@@ -21,7 +21,8 @@ CLAUDE.local.md
 # OS
 .DS_Store
 
-# Pipeline runtime: worktree тикетов и lease implementer
+# Pipeline runtime: worktree задач (/task-start), worktree тикетов и lease implementer
+.claude/worktrees/
 .ai/worktrees/
 .ai/run/
 

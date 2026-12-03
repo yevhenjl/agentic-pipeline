@@ -5,7 +5,12 @@ Claude Code passes agent_type in the hook input when the tool call comes from
 a subagent. Edits from the main session (or any other agent) to code paths are
 denied with a reason that tells the model to delegate. Code paths are backend/
 and frontend/ of the task worktree and of every ticket worktree under
-.ai/worktrees/<ID>-tNN/.
+.ai/worktrees/<ID>-tNN/, also when seen from the main checkout
+(.claude/worktrees/<branch>/...).
+
+Task root: after /task-start the session moves into .claude/worktrees/<branch> with
+EnterWorktree, but CLAUDE_PROJECT_DIR stays at the main checkout; only the hook's
+`cwd` follows. So the root is taken from `cwd` when it lies inside .claude/worktrees/.
 
 The main session may edit code only while `/task-implement --here` runs:
 `.ai/bin/task here` creates .ai/run/here and `.ai/bin/task release` removes it.
@@ -17,7 +22,16 @@ import os
 import re
 import sys
 
-CODE_RE = re.compile(r"^(\.ai/worktrees/[^/]+/)?(backend|frontend)/")
+CODE_RE = re.compile(r"^(\.claude/worktrees/[^/]+/)?(\.ai/worktrees/[^/]+/)?(backend|frontend)/")
+TASK_WT_RE = re.compile(r"^(.*?/\.claude/worktrees/[^/]+)(?:/|$)")
+
+
+def task_root(data):
+    cwd = data.get("cwd") or os.getcwd()
+    m = TASK_WT_RE.match(cwd.replace(os.sep, "/"))
+    if m:
+        return m.group(1)
+    return os.environ.get("CLAUDE_PROJECT_DIR") or cwd
 
 
 def main():
@@ -27,7 +41,7 @@ def main():
         return 0
     if data.get("agent_type") == "implementer" or os.environ.get("TASK_MAIN_EDITS") == "1":
         return 0
-    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    root = task_root(data)
     if not data.get("agent_type") and os.path.exists(os.path.join(root, ".ai", "run", "here")):
         return 0  # /task-implement --here: the main session is the implementer
     tool_input = data.get("tool_input") or {}

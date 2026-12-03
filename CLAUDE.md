@@ -16,7 +16,7 @@
 
 | # | Команда | T1 | T2 | T3 | Что делает | Status после |
 |---|---|---|---|---|---|---|
-| 0 | `.ai/bin/task start T-xxx` (терминал, из main) | ✓ | ✓ | ✓ | worktree + ветка | grilling |
+| 0 | `/task-start T-xxx` (из основной папки на main) | ✓ | ✓ | ✓ | worktree `.claude/worktrees/<ветка>` + ветка, сессия переходит в него (EnterWorktree), verify | grilling |
 | 1 | `/grill-with-docs <файл задачи>` | 1–2 раунда | ✓ | ✓ | вопросы → `T-xxx.decisions.md`, `GLOSSARY.md`, ADR | grilling |
 | 2 | `/task-specify` | — | ✓ | ✓ + threat model | коммит итогов grill, spec-kit specify | spec |
 | 3 | `/task-approve` | — | ✓ | ✓ + merge спеки в main | `Spec:` + коммит | spec-approved |
@@ -24,7 +24,7 @@
 | 5 | `/task-implement [--here] [-j N] [--resume]` | ✓ | ✓ (весь `tasks.md`) | ✓ (граф тикетов: до N implementer параллельно, каждый в своём worktree) | субагенты `implementer` (Sonnet) в фоне; `--here` — в этой сессии текущей моделью | in-progress |
 | 6 | `/task-review` | ✓ | ✓ | ✓ | verify скриптом + `code-review` (Standards / Spec) | review |
 | 7 | `/task-retro` | ✓ | ✓ | ✓ | `retro` Мэтта по сессиям задачи → блок в pilot-log | review |
-| 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main | done |
+| 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main, возврат в основную папку (ExitWorktree), cleanup | done |
 
 Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет субагент `implementer` на Sonnet: `/task-implement` и `/task-review` запускают его через Agent tool, он работает в фоне. Пока implementer работает, другие этапы `/task-*` не запускаются: скрипт не пустит, пока есть worktree тикетов или lease. Исключение — `/task-implement --here`: тогда код пишешь ты сам по правилам implementer, которые выведет скрипт. Правки в `backend/` и `frontend/` (в том числе внутри `.ai/worktrees/`) из основной сессии вне `--here` блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
 
@@ -62,7 +62,7 @@
 
 ## Git
 
-- Одна задача = одна сессия Claude Code = один worktree (`../trading-lab-T-xxx`, ветка из строки `Branch:`). Параллельные implementer работают во вложенных worktree тикетов `.ai/worktrees/` (в `.gitignore`); их создаёт и убирает только скрипт.
+- Одна задача = одна сессия Claude Code = один worktree (`.claude/worktrees/<ветка>`, ветка из строки `Branch:`). В worktree задачи сессию переводит только `/task-start` (EnterWorktree), выводит — `/task-done` (ExitWorktree); не делай для этого `cd`. Параллельные implementer работают во вложенных worktree тикетов `.ai/worktrees/` (в `.gitignore`); их создаёт и убирает только скрипт.
 - Коммиты кода маленькие, Conventional Commits, в сообщении ID задачи: `feat(T-001): ...`.
 - Без меня не делай `push`, `reset --hard`, `rebase`, `merge` и не удаляй ветки.
 

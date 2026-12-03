@@ -6,7 +6,7 @@ profile: local
 
 ports:
   tracker: { kind: local, path: .ai/tasks }          # позже: jira | github
-  vcs:     { kind: git, remote: none, worktrees: "../trading-lab-{task}" }
+  vcs:     { kind: git, remote: none, worktrees: ".claude/worktrees/{branch}" }  # /task-start → EnterWorktree
   notify:  { kind: none }                            # позже: slack | telegram | desktop
 
 spec_engine:

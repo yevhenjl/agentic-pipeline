@@ -219,11 +219,11 @@ prepare_worktree() { # зависимости, которых нет в git: б�
   local wt="$1"
   copy_local_env "$wt"
   if [ -f "$wt/e2e/package.json" ] && [ -d e2e/node_modules ]; then
-    copy_tree e2e/node_modules "$wt/e2e/node_modules" && ok "e2e/node_modules скопирован в worktree тикета"
+    copy_tree e2e/node_modules "$wt/e2e/node_modules" && ok "e2e/node_modules скопирован в $wt"
   fi
   if [ -f "$wt/frontend/package.json" ]; then
     if [ -d frontend/node_modules ]; then
-      copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в worktree тикета"
+      copy_tree frontend/node_modules "$wt/frontend/node_modules" && ok "frontend/node_modules скопирован в $wt"
     elif ( cd "$wt/frontend" && npm ci --prefer-offline --no-audit --no-fund >/dev/null 2>&1 ); then ok "npm ci в $wt/frontend"
     else echo "⚠️ npm ci не прошёл: выполни (cd \"$wt/frontend\" && npm ci), иначе commit-msg не пустит коммиты во frontend/"
     fi
@@ -231,6 +231,23 @@ prepare_worktree() { # зависимости, которых нет в git: б�
   if [ -f "$wt/backend/pyproject.toml" ] && command -v uv >/dev/null 2>&1; then
     ( cd "$wt/backend" && uv sync -q >/dev/null 2>&1 ) && ok "uv sync в $wt/backend" || echo "⚠️ uv sync не прошёл в $wt/backend"
   fi
+}
+
+session_logs() { # каталоги и файлы транскриптов этой задачи; код 1, если ничего нет
+  # Сессия, запущенная в worktree (claude в его папке), пишет в свой каталог проекта.
+  # Сессия, перешедшая в worktree через /task-start (EnterWorktree), может остаться в каталоге
+  # основной папки: оттуда берём только транскрипты, где встречается путь этого worktree.
+  local found=1 d f main_dir
+  for d in "$HOME"/.claude/projects/*"$(basename "$ROOT")"*; do
+    [ -d "$d" ] || continue; echo "  $d"; found=0
+  done
+  main_dir="$HOME/.claude/projects/$(main_worktree | sed 's/[^A-Za-z0-9]/-/g')"
+  if [ "$ROOT" != "$(main_worktree)" ] && [ -d "$main_dir" ]; then
+    for f in $(grep -l -F -- "$ROOT" "$main_dir"/*.jsonl 2>/dev/null || true); do
+      echo "  $f"; [ -d "${f%.jsonl}" ] && echo "  ${f%.jsonl}/  (субагенты этой сессии)"; found=0
+    done
+  fi
+  return $found
 }
 
 grill_docs() { echo "$DEC" GLOSSARY.md docs/adr; }
@@ -601,21 +618,46 @@ check_verification() { # для done: браузерная проверка ес
 
 # ---------- команды ----------
 
-cmd_start() { # из main: task start T-001
+task_wt() { # branch → путь worktree задачи: .claude/worktrees/<ветка> в основной папке.
+  # Внутри .claude/worktrees/ Claude Code переводит сессию в worktree (EnterWorktree) без вопроса,
+  # и изнутри worktree можно перейти только в другой worktree под этим каталогом.
+  echo "$(main_worktree)/.claude/worktrees/$1"
+}
+legacy_wt() { echo "$(dirname "$(main_worktree)")/$(basename "$(main_worktree)")-$1"; }   # до /task-start: ../<папка>-T-xxx
+
+cmd_start() { # из main: task start T-001 (обычно через /task-start; повторный запуск только печатает путь)
   local id="${1:-}"; [ -n "$id" ] || die "использование: .ai/bin/task start T-001"
-  [ "$(git branch --show-current)" = "main" ] || die "запускай start из основной папки на ветке main"
-  [ -z "$(git status --porcelain)" ] || die "в main есть незакоммиченные изменения"
-  local tf br wt; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
+  [ "$ROOT" = "$(main_worktree)" ] && [ "$(git branch --show-current)" = "main" ] \
+    || die "start запускается из основной папки на ветке main, а это $ROOT ($(git branch --show-current)). Закончи текущую задачу (/task-done) или выйди из её worktree"
+  local tf br wt dirty; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
   [ -n "$br" ] || die "в $tf пустая строка Branch:"
-  if [ "$(git config --get core.hooksPath || true)" != ".githooks" ]; then
-    git config core.hooksPath .githooks && ok "включил git-хуки репозитория: core.hooksPath = .githooks (локальная настройка клона)"
+  wt="$(task_wt "$br")"
+  git check-ignore -q ".claude/worktrees/$br" || die ".claude/worktrees/ не в .gitignore — добавь строку .claude/worktrees/ и закоммить"
+  if git worktree list --porcelain | grep -qxF "worktree $wt"; then
+    ok "worktree уже есть: $wt (ветка $br, Status: $(get_field "$wt/$tf" Status))"
+  else
+    dirty="$(git status --porcelain)"
+    [ -z "$dirty" ] || die "в main незакоммиченные изменения — закоммить или убери их:
+$(echo "$dirty" | head -20 | sed 's/^/    /')"
+    local other; other="$(git worktree list --porcelain | awk -v b="branch refs/heads/$br" '/^worktree /{w=substr($0,10)} $0==b{print w}')"
+    [ -z "$other" ] || die "ветка $br уже открыта в worktree $other (старое расположение). Доведи задачу там (cd \"$other\" && claude) или, если работы там нет, убери его: git worktree remove \"$other\""
+    if [ "$(git config --get core.hooksPath || true)" != ".githooks" ]; then
+      git config core.hooksPath .githooks && ok "включил git-хуки репозитория: core.hooksPath = .githooks (локальная настройка клона)"
+    fi
+    mkdir -p "$(dirname "$wt")"
+    if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
+    if [ "$(get_field "$wt/$tf" Status)" = "todo" ]; then
+      ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
+    fi
+    ok "worktree $wt, ветка $br, Status: $(get_field "$wt/$tf" Status)"
   fi
-  wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
-  if git show-ref --verify --quiet "refs/heads/$br"; then git worktree add -q "$wt" "$br"; else git worktree add -q "$wt" -b "$br"; fi
-  ( cd "$wt" && set_field "$tf" Status grilling && commit_paths "chore($id): start" "$tf" >/dev/null || true )
+  [ -d "$wt/frontend/node_modules" ] || prepare_worktree "$wt"
   copy_local_env "$wt"
-  ok "worktree $wt, ветка $br, Status: grilling"
-  echo "Дальше:  cd \"$wt\" && (cd frontend && npm ci) && claude   →   /grill-with-docs $tf"
+  echo "WORKTREE: $wt"
+  echo "BRANCH: $br"
+  echo "TASK_FILE: $tf"
+  echo "START: OK"
+  echo "Из терминала:  cd \"$wt\" && claude   →   /grill-with-docs $tf   (в Claude Code всё это делает /task-start $id)"
 }
 
 cmd_pre() {
@@ -705,7 +747,7 @@ cmd_pre() {
       require_status "$TF" review
       echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "PILOT_LOG: .ai/pilot-log.md"
       echo "SESSION_LOG_DIRS (транскрипты Claude Code для этого worktree, включая субагентов):"
-      ls -d "$HOME"/.claude/projects/*"$(basename "$ROOT")"* 2>/dev/null | sed 's/^/  /' || echo "  (не найдены — ищи сам в ~/.claude/projects/)"
+      session_logs || echo "  (не найдены — ищи сам в ~/.claude/projects/)"
       echo "COMMITS:"; git log --oneline main..HEAD | sed 's/^/  /'
       ;;
     *) die "pre: неизвестный этап '${1:-}'" ;;
@@ -947,15 +989,22 @@ cmd_done() {
   [ "$(git -C "$mw" branch --show-current)" = "main" ] || die "основная папка $mw не на main"
   [ -z "$(git -C "$mw" status --porcelain)" ] || die "в $mw есть незакоммиченные изменения"
   git -C "$mw" merge -q --no-ff --no-edit "$br" -m "merge($ID): $br" && ok "смёржено в main"
-  echo "Закрой Claude Code и в терминале: cd \"$mw\" && .ai/bin/task cleanup $ID"
+  echo "CLEANUP: .ai/bin/task cleanup $ID"
+  echo "  (из основной папки $mw; /task-done делает это сам после ExitWorktree)"
 }
 
 cmd_cleanup() {
   local id="${1:-}"; [ -n "$id" ] || die "использование: .ai/bin/task cleanup T-001"
-  [ "$(git branch --show-current)" = "main" ] || die "запускай cleanup из основной папки"
+  [ "$ROOT" = "$(main_worktree)" ] && [ "$(git branch --show-current)" = "main" ] || die "запускай cleanup из основной папки на main"
   local tf br wt; tf="$(task_file_for "$id")"; br="$(get_field "$tf" Branch)"
-  wt="$(dirname "$ROOT")/$(basename "$ROOT")-$id"
-  [ -d "$wt" ] && git worktree remove "$wt" && ok "удалён worktree $wt"
+  git merge-base --is-ancestor "$br" main 2>/dev/null || die "ветка $br не влита в main — сначала /task-done"
+  for wt in "$(task_wt "$br")" "$(legacy_wt "$id")"; do
+    [ -d "$wt" ] || continue
+    if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+      die "в $wt есть незакоммиченные изменения — разберись с ними, затем повтори"
+    fi
+    git worktree remove --force "$wt" && ok "удалён worktree $wt"   # --force: только из-за игнорируемых (node_modules, .venv); статус выше чистый
+  done
   git branch -d "$br" && ok "удалена ветка $br"
 }
 
@@ -1004,7 +1053,7 @@ case "${1:-}" in
                else inject speckit-tasks; [ "$TIER" = "T3" ] && inject speckit-analyze || true; fi ;;
   *) cat <<'EOF'
 Использование: .ai/bin/task <команда>
-  start T-NNN      создать worktree и ветку задачи (из main)
+  start T-NNN      worktree .claude/worktrees/<ветка> и ветка задачи, зависимости (из main; обычно /task-start)
   status           статусы всех задач
   verify           тесты и линтеры
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
