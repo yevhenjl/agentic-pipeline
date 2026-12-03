@@ -2,6 +2,6 @@ import { AlertsPage } from '../../src/alerts/AlertsPage'
 
 export const dynamic = 'force-dynamic'
 
-export default function Page() {
+export default async function Page() {
   return <AlertsPage />
 }
