@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import os
 import random
 import re
@@ -12,15 +14,18 @@ from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import FastAPI, Header, Path, Query, Request
+from fastapi import FastAPI, Header, Path, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
+from starlette.websockets import WebSocketDisconnect
 
 from shared.rate_limiter import TokenBucketLimiter
 from tournament.api.auth import authenticate as default_authenticate
+from tournament.api.feed import FeedConnection, FeedHub
 from tournament.api.periodic import run_periodic
 from tournament.api.schemas import (
     IDEMPOTENCY_KEY_PATTERN,
     TOURNAMENT_ID_PATTERN,
+    USER_ID_PATTERN,
     ApiError,
     EntryOut,
     ErrorOut,
@@ -30,6 +35,7 @@ from tournament.api.schemas import (
 )
 from tournament.config import (
     LEADERBOARD_TICK_S,
+    MAX_CLIENT_MESSAGE_BYTES,
     PRICE_TICK_S,
     START_PRICES,
     TOURNAMENTS,
@@ -46,6 +52,9 @@ Clock = Callable[[], datetime]
 Authenticate = Callable[[str | None], str]
 Sleep = Callable[[float], Awaitable[None]]
 _KEY = re.compile(IDEMPOTENCY_KEY_PATTERN)
+_USER_ID = re.compile(USER_ID_PATTERN)
+_TOURNAMENT_ID = re.compile(TOURNAMENT_ID_PATTERN)
+logger = logging.getLogger("tournament")
 
 
 def create_app(
@@ -58,6 +67,8 @@ def create_app(
     authenticate: Authenticate,
     sleep: Sleep = asyncio.sleep,
 ) -> FastAPI:
+    hub = FeedHub()
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async def tick_prices() -> None:
@@ -67,6 +78,7 @@ def create_app(
             snapshot = {symbol: prices.current(symbol) for symbol in SYMBOLS}
             for book in books.values():
                 book.tick(snapshot)
+                await hub.publish(book)
 
         tasks = [
             asyncio.create_task(run_periodic(PRICE_TICK_S, tick_prices, sleep)),
@@ -75,6 +87,7 @@ def create_app(
         try:
             yield
         finally:
+            hub.shutdown()
             for task in tasks:
                 task.cancel()
             for task in tasks:
@@ -82,6 +95,7 @@ def create_app(
                     await task
 
     app = FastAPI(title="Tournament leaderboard", lifespan=lifespan)
+    app.state.feed_hub = hub
 
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
@@ -179,7 +193,62 @@ def create_app(
             standing=None if standing is None else _entry_out(standing),
         )
 
+    # Refusals happen before accept (HTTP 403). Check and reserve have no `await` between them,
+    # so the connection cap is exact (research R7).
+    @app.websocket("/tournaments/{tournament_id}/ws")
+    async def feed(websocket: WebSocket, tournament_id: str, user_id: str | None = None) -> None:
+        book = books.get(tournament_id) if _TOURNAMENT_ID.fullmatch(tournament_id) else None
+        if book is None or (user_id is not None and _USER_ID.fullmatch(user_id) is None):
+            await websocket.close(code=1008)
+            return
+        conn = FeedConnection(tournament_id, user_id)
+        if not hub.register(conn):
+            await websocket.close(code=1008)
+            return
+        tasks: list[asyncio.Task[None]] = []
+        try:
+            await websocket.accept()
+            await websocket.send_text(json.dumps(hub.snapshot(conn, book)))
+            # Whichever ends first (client gone, 1009, hub shutdown) ends the connection.
+            tasks = [
+                asyncio.create_task(_send_updates(websocket, conn)),
+                asyncio.create_task(_receive_until_closed(websocket)),
+            ]
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            hub.unregister(conn)
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
+
     return app
+
+
+async def _send_updates(websocket: WebSocket, conn: FeedConnection) -> None:
+    """Drain the size-1 slot; ends when the hub shuts down (the socket is then closed, 1001)."""
+    try:
+        while (message := await conn.slot.get()) is not None:
+            await websocket.send_text(json.dumps(message))
+        await websocket.close(code=1001)
+    except (WebSocketDisconnect, RuntimeError):
+        # The client went away mid-send; the receive loop sees the disconnect and cleans up.
+        logger.info("feed connection closed while sending")
+
+
+async def _receive_until_closed(websocket: WebSocket) -> None:
+    """Client messages are not expected: log and ignore; over 4 KiB close with 1009 (D22)."""
+    while True:
+        message = await websocket.receive()
+        if message["type"] == "websocket.disconnect":
+            return
+        text = message.get("text")
+        size = len(text.encode()) if text is not None else len(message.get("bytes") or b"")
+        if size > MAX_CLIENT_MESSAGE_BYTES:
+            await websocket.close(code=1009)
+            return
+        logger.info("ignored client message of %d bytes", size)
 
 
 def _entry_out(entry: RankedEntry) -> EntryOut:

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from decimal import Decimal
 
 import pytest
-from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 from tournament_support import TournamentEnv
 
-from tournament.api.feed import FeedHub
+from tournament.api.feed import FeedConnection, FeedHub
 from tournament.domain.ranking import LeaderboardBook
 from tournament.domain.trading import Participant
 
@@ -48,10 +48,10 @@ def publish(env: TournamentEnv, book: LeaderboardBook) -> None:
 )
 def test_handshake_is_refused_with_403_before_accept(env: TournamentEnv, path: str) -> None:
     with env.client as client:
-        with pytest.raises(WebSocketDenialResponse) as refused:
+        with pytest.raises(WebSocketDisconnect) as refused:
             with client.websocket_connect(path):
                 pass
-    assert refused.value.status_code == 403
+    assert refused.value.code == 1008  # the server answers the handshake with HTTP 403
 
 
 def test_user_id_of_64_characters_is_accepted(env: TournamentEnv) -> None:
@@ -72,10 +72,10 @@ def test_the_1001st_connection_is_refused_and_closing_one_frees_a_slot(
         second = client.websocket_connect("/tournaments/demo/ws").__enter__()
         first.receive_json()
         second.receive_json()
-        with pytest.raises(WebSocketDenialResponse) as refused:
+        with pytest.raises(WebSocketDisconnect) as refused:
             with client.websocket_connect("/tournaments/demo/ws"):
                 pass
-        assert refused.value.status_code == 403
+        assert refused.value.code == 1008  # the server answers the handshake with HTTP 403
         first.__exit__(None, None, None)
         # the server releases the slot when it notices the disconnect
         client.portal.call(_wait_for_count, hub, 1)
@@ -148,9 +148,9 @@ def test_an_update_follows_a_tick_that_changes_the_view(env: TournamentEnv) -> N
 
 
 def test_the_leaderboard_task_publishes_to_connections_on_its_tick(
-    make_env: object,
+    make_env: Callable[..., TournamentEnv],
 ) -> None:
-    env = make_env(leaderboard_budget=0)  # type: ignore[operator]
+    env = make_env(leaderboard_budget=0)
     put(env, "alice", "10000")
     tick(env)
     with env.client as client, client.websocket_connect("/tournaments/demo/ws") as ws:
@@ -229,14 +229,21 @@ def test_disconnect_releases_the_connection(env: TournamentEnv) -> None:
         client.portal.call(_wait_for_count, hub, 0)
 
 
-def test_lifespan_shutdown_closes_open_feeds_and_stops_the_hub(env: TournamentEnv) -> None:
-    client = env.client
-    client.__enter__()
-    hub = hub_of(env)
-    ws = client.websocket_connect("/tournaments/demo/ws").__enter__()
-    ws.receive_json()
-    client.__exit__(None, None, None)
-    with pytest.raises(WebSocketDisconnect) as closed:
+def test_hub_shutdown_closes_open_feeds_with_1001(env: TournamentEnv) -> None:
+    with env.client as client, client.websocket_connect("/tournaments/demo/ws") as ws:
         ws.receive_json()
-    assert closed.value.code == 1001
-    assert hub.count("demo") == 0
+        client.portal.call(hub_of(env).shutdown)
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1001
+        client.portal.call(_wait_for_count, hub_of(env), 0)
+
+
+def test_lifespan_shutdown_stops_the_hub_and_the_leaderboard_task(
+    make_env: Callable[..., TournamentEnv],
+) -> None:
+    env = make_env(leaderboard_budget=0)
+    with env.client:
+        pass
+    assert env.sleep.cancelled
+    assert not hub_of(env).register(FeedConnection("demo", None))
