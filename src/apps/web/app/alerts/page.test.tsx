@@ -7,12 +7,17 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: (name: string) =>
       name === 'uid' && uidCookie !== undefined ? { name, value: uidCookie } : undefined,
-    set: vi.fn(),
+    set: vi.fn<() => void>(),
   }),
 }))
 
 import Page from './page'
 import { SignInForm } from './sign-in'
+
+type SignInAction = (
+  previous: { error: string | null },
+  formData: FormData,
+) => Promise<{ error: string | null }>
 
 describe('/alerts page', () => {
   beforeEach(() => {
@@ -43,9 +48,7 @@ describe('/alerts page', () => {
 
 describe('SignInForm', () => {
   test('submitting calls the action with the typed value', async () => {
-    const action = vi.fn(async (_previous: { error: string | null }, _formData: FormData) => ({
-      error: null,
-    }))
+    const action = vi.fn<SignInAction>(async () => ({ error: null }))
     render(<SignInForm action={action} />)
     await userEvent.type(screen.getByRole('textbox', { name: 'Sign in as' }), 'alice')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -55,9 +58,7 @@ describe('SignInForm', () => {
 
   test('a field error is shown and linked to the textbox', async () => {
     const message = 'Use 1 to 64 letters, digits, "_" or "-"'
-    const action = vi.fn(async (_previous: { error: string | null }, _formData: FormData) => ({
-      error: message,
-    }))
+    const action = vi.fn<SignInAction>(async () => ({ error: message }))
     render(<SignInForm action={action} />)
     await userEvent.type(screen.getByRole('textbox', { name: 'Sign in as' }), 'a b')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))

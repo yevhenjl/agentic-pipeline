@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const set = vi.fn()
+const set = vi.fn<(name: string, value: string, options: object) => void>()
 vi.mock('next/headers', () => ({
   cookies: async () => ({ set }),
 }))
