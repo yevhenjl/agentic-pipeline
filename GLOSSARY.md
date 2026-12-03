@@ -71,3 +71,56 @@ A delta whose sequence number skips past the next expected one, meaning at least
 **Resync**:
 Discarding the local order book and rebuilding it from a fresh snapshot plus buffered deltas.
 _Avoid_: Refresh, reload
+
+## Tournament
+
+**Tournament**:
+A trading competition in which participants trade with virtual money and are ranked by PnL %.
+_Avoid_: Contest, competition, league
+
+**Participant**:
+A user who has at least one accepted trade in a tournament; becomes one on that first trade.
+_Avoid_: Player, member, trader (for tournament membership)
+
+**Starting deposit**:
+The virtual cash every participant begins a tournament with: 10,000 USDT.
+_Avoid_: Initial balance, bankroll
+
+**Trade**:
+A participant's buy or sell of a quantity of one symbol at the current price, settled immediately against cash.
+_Avoid_: Order (nothing rests; a trade fills at once), deal
+
+**Cash**:
+The USDT a participant holds that is not in any position.
+_Avoid_: Balance (ambiguous with equity), free margin
+
+**Position**:
+The quantity of one symbol a participant holds; never negative.
+_Avoid_: Holding, inventory
+
+**Current price**:
+The price the price service quotes for a symbol right now; used both to fill trades and to value positions.
+_Avoid_: Mark price, last price, market price
+
+**Equity**:
+Cash plus every position valued at its current price.
+_Avoid_: Balance, portfolio value, net worth
+
+**PnL %**:
+The change of equity relative to the starting deposit, in percent; the ranking metric.
+_Avoid_: Return, ROI, profit (for the percentage)
+
+**Leaderboard**:
+All participants of one tournament ordered by PnL %, highest first.
+_Avoid_: Ranking table, scoreboard
+
+**Rank**:
+A participant's place on the leaderboard; participants with equal PnL % share a rank, and the next rank skips accordingly (1, 2, 2, 4).
+_Avoid_: Position (that is a holding), place
+
+**Top**:
+The first N entries of the leaderboard, 20 by default.
+
+**Standing**:
+The current user's own rank and PnL %, shown even when they are outside the top.
+_Avoid_: Me row, my position
