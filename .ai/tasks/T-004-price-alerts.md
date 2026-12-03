@@ -1,8 +1,8 @@
 # T-004: Ценовые алерты (fullstack на TypeScript)
 
 Tier: T3
-Status: todo
-Spec:
+Status: spec-approved
+Spec: specs/003-price-alerts/spec.md
 Branch: T-004-price-alerts
 Breakdown: tickets
 Pilot order: 4 (весь стек на TypeScript: Next.js + NestJS + общий пакет контрактов; первый T3 с J=2)

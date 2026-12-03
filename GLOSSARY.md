@@ -124,3 +124,40 @@ The first N entries of the leaderboard, 20 by default.
 **Standing**:
 The current user's own rank and PnL %, shown even when they are outside the top.
 _Avoid_: Me row, my position
+
+## Price alerts
+
+**Price tick**:
+One price update for one symbol from the price service: symbol, price and time.
+_Avoid_: Tick (alone; ambiguous with tick size), quote, update
+
+**Alert**:
+A user's request to be notified once when the price of one symbol crosses a given level in a given direction.
+_Avoid_: Notification (that is what the user receives), order, trigger (as a noun for the alert)
+
+**Level**:
+The price an alert compares price ticks against.
+_Avoid_: Target, threshold, trigger price, alert price
+
+**Condition**:
+The direction an alert waits for: crossing up (price rises to or above the level) or crossing down (price falls to or below the level).
+_Avoid_: Direction, type, rule
+
+**Active alert**:
+An alert that has neither triggered nor been cancelled; only active alerts are checked against price ticks.
+_Avoid_: Open, pending, armed
+
+**Triggered alert**:
+An alert whose condition was met by a price tick; it records that tick's price and time and never becomes active again.
+_Avoid_: Fired, hit, executed, filled
+
+**Triggered price**:
+The price of the price tick that triggered an alert; may be beyond the level.
+
+**Cancelled alert**:
+An alert its owner withdrew while it was active; it is kept in the owner's list but never checked again.
+_Avoid_: Deleted, removed
+
+**Alert limit**:
+The maximum number of active alerts one user may have at once: 20.
+_Avoid_: Quota, cap
