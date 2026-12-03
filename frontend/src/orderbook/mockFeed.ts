@@ -278,6 +278,10 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
       }
     },
     fetchSnapshot() {
+      if (paused) {
+        // D18: the whole server hangs during a pause, so the request never resolves.
+        return new Promise<string>(() => undefined)
+      }
       const raw = snapshotMessage()
       return new Promise<string>((resolve) => {
         scheduler.setTimeout(() => {
