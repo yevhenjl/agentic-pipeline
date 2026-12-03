@@ -24,7 +24,7 @@ commands: "/grill-with-docs, /task-specify, /task-approve, /task-plan, /task-imp
 breakdown_default: { T1: none, T2: tasks, T3: tickets }   # переопределяется строкой Breakdown: в задаче
 models:
   main: opus                 # grill, specify, plan, review
-  implementer: sonnet        # .claude/agents/implementer.md, запускается из /task-implement (context: fork)
+  implementer: sonnet        # .claude/agents/implementer.md, /task-implement вызывает его через Agent tool; правки backend/ и frontend/ вне него блокирует хук .ai/bin/guard-code-edits
 
 tiers:
   T1:

@@ -26,7 +26,7 @@
 | 7 | `/task-retro` | ✓ | ✓ | ✓ | `retro` Мэтта по сессиям задачи → блок в pilot-log | review |
 | 8 | `/task-done` | ✓ | ✓ | ✓ | проверка retro и verify, merge в main | done |
 
-Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет только субагент `implementer` на Sonnet.
+Основная сессия (Opus) делает grill, specify, plan, review и retro. Код пишет только субагент `implementer` на Sonnet: `/task-implement` и `/task-review` вызывают его через Agent tool. Правки в `backend/` и `frontend/` из основной сессии блокирует хук `.ai/bin/guard-code-edits`; если он сработал, делегируй, а не обходи.
 
 ### Этап 1: grilling
 

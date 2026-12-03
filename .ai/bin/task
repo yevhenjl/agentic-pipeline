@@ -252,6 +252,25 @@ cmd_pre() {
   esac
 }
 
+cmd_brief() { # для implementer: что строить сейчас; ничего не меняет
+  load
+  require_status "$TF" in-progress
+  local mode; mode="$(breakdown)"
+  echo "TASK_ID: $ID"; echo "TIER: $TIER"; echo "BREAKDOWN: $mode"
+  echo "TASK_FILE: $TF"; echo "DECISIONS_FILE: $DEC"
+  [ "$mode" = "none" ] || { echo "FEATURE_DIR: $(feature_dir)"; echo "SPEC: $(get_field "$TF" Spec)"; }
+  if [ "$mode" = "tickets" ]; then
+    local t="" f
+    for f in $(ticket_files); do [ "$(ticket_status "$f")" = "in-progress" ] && { t="$f"; break; }; done
+    [ -n "$t" ] || die "нет тикета в статусе in-progress — пользователь должен запустить /task-implement"
+    echo "TICKET_FILE: $t"
+  fi
+  if [ "$mode" = "tasks" ]; then
+    echo; echo "## spec-kit instructions (BREAKDOWN = tasks)"
+    inject speckit-implement; inject speckit-converge
+  fi
+}
+
 cmd_approve() {
   load
   [ "$TIER" != "T1" ] || die "$ID — T1, утверждать спеку не нужно"
@@ -322,6 +341,7 @@ case "${1:-}" in
   start)   shift; cmd_start "$@" ;;
   pre)     shift; cmd_pre "$@" ;;
   approve) cmd_approve ;;
+  brief)   cmd_brief ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
   done)    cmd_done ;;
   cleanup) shift; cmd_cleanup "$@" ;;
@@ -331,7 +351,6 @@ case "${1:-}" in
   inject-plan) load; inject speckit-plan
                if [ "$(breakdown)" = "tickets" ]; then inject to-tickets
                else inject speckit-tasks; [ "$TIER" = "T3" ] && inject speckit-analyze || true; fi ;;
-  inject-implement) load; [ "$(breakdown)" = "tasks" ] && { inject speckit-implement; inject speckit-converge; } || true ;;
   *) cat <<'EOF'
 Использование: .ai/bin/task <команда>
   start T-NNN      создать worktree и ветку задачи (из main)
@@ -339,7 +358,7 @@ case "${1:-}" in
   verify           тесты и линтеры
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
-Остальное вызывают skills /task-*: pre <stage>, approve, done, inject*.
+Остальное вызывают skills /task-* и implementer: pre <stage>, approve, done, brief, inject*.
 EOF
      ;;
 esac
