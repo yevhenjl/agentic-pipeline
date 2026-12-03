@@ -1,15 +1,16 @@
+import { useMemo } from 'react'
 import { formatPnl } from './format'
 import type { Entry } from './messages'
 import type { RankMove } from './sync'
-import type { LeaderboardTransport } from './transport'
+import { createHttpWsTransport, type LeaderboardTransport } from './transport'
 import { useLeaderboard, type Logger } from './useLeaderboard'
 import './Leaderboard.css'
 
 export interface LeaderboardProps {
   tournamentId: string
   currentUserId: string
-  /** The feed and snapshot source; tests pass a fake one. */
-  transport: LeaderboardTransport
+  /** The feed and snapshot source; defaults to the real backend through `/api`, tests pass a fake one. */
+  transport?: LeaderboardTransport
   logger?: Logger
 }
 
@@ -41,14 +42,18 @@ function Row({ entry, current, move, pinned = false }: RowProps) {
   )
 }
 
-export function Leaderboard({ tournamentId, currentUserId, transport, logger }: LeaderboardProps) {
+export function Leaderboard({ tournamentId, currentUserId, transport: injected, logger }: LeaderboardProps) {
+  const transport = useMemo(
+    () => injected ?? createHttpWsTransport({ tournamentId, userId: currentUserId }),
+    [injected, tournamentId, currentUserId],
+  )
   const { status, applied, moves } = useLeaderboard({ transport, logger })
   const entries = applied?.entries ?? []
   const standing = applied?.standing ?? null
   const standingPinned = standing !== null && !entries.some((entry) => entry.user_id === standing.user_id)
 
   return (
-    <section className="lb" data-tournament-id={tournamentId}>
+    <section className="lb" aria-label="Tournament leaderboard" data-tournament-id={tournamentId}>
       <div className="lb-toolbar">
         <span role="status" className={`lb-status lb-status-${status}`}>
           {status}

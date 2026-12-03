@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Leaderboard } from './leaderboard/Leaderboard'
+import type { LeaderboardTransport } from './leaderboard/transport'
 import { createMockFeed, type MockFeed } from './orderbook/mockFeed'
 import { OrderBook } from './orderbook/OrderBook'
 import { realScheduler } from './orderbook/transport'
@@ -6,9 +8,11 @@ import { realScheduler } from './orderbook/transport'
 interface AppProps {
   /** The mock feed to mount; tests pass one to observe the controls. */
   feed?: MockFeed
+  /** Replaces the real backend transport of the leaderboard; tests pass a fake one. */
+  leaderboardTransport?: LeaderboardTransport
 }
 
-function App({ feed }: AppProps) {
+function App({ feed, leaderboardTransport }: AppProps) {
   const [mock] = useState<MockFeed>(() => feed ?? createMockFeed({ scheduler: realScheduler, seed: 1 }))
   const [paused, setPaused] = useState(false)
 
@@ -39,6 +43,7 @@ function App({ feed }: AppProps) {
         </button>
       </div>
       <OrderBook transport={mock} />
+      <Leaderboard tournamentId="demo" currentUserId="demo-user" transport={leaderboardTransport} />
     </main>
   )
 }
