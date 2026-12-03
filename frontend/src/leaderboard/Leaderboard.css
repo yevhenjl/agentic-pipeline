@@ -1,5 +1,6 @@
 .lb {
-  width: 24rem;
+  width: 100%;
+  max-width: 24rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85rem;
 }
