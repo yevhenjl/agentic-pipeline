@@ -1,9 +1,15 @@
+import { alertPath, errorResponse } from '../../../../src/server/relay'
+import { getRelay } from '../../../../src/server/upstream'
+
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function DELETE(
-  _request: Request,
-  _context: { params: Promise<{ id: string }> },
+  request: Request,
+  context: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return new Response(null, { status: 500 })
+  const { id } = await context.params
+  const path = alertPath(id)
+  if (path === null) return errorResponse(404, 'not_found', 'Not found')
+  return getRelay().forward(request, path)
 }

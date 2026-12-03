@@ -76,7 +76,7 @@ describe('relay routes', () => {
     async (id) => {
       const response = await DELETE(req('/api/alerts/x', { method: 'DELETE' }), params(id))
       expect(response.status).toBe(404)
-      const body = (await response.json()) as { code: string }
+      const body: { code: string } = await response.json()
       expect(body.code).toBe('not_found')
       expect(upstream).not.toHaveBeenCalled()
     },

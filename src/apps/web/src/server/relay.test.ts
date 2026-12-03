@@ -223,7 +223,7 @@ describe('relay upstream failures (FR-035, T16)', () => {
     const response = await pending
     expect(response.status).toBe(504)
     expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8')
-    const body = (await response.json()) as { code: string; detail: string }
+    const body: { code: string; detail: string } = await response.json()
     expect(body.code).toBe('upstream_timeout')
     expect(body.detail).toEqual(expect.any(String))
     expect(Object.keys(body).sort()).toEqual(['code', 'detail'])
@@ -264,7 +264,7 @@ describe('relay upstream failures (FR-035, T16)', () => {
     expect(response.status).toBe(502)
     expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8')
     const text = await response.text()
-    const body = JSON.parse(text) as { code: string; detail: string }
+    const body: { code: string; detail: string } = JSON.parse(text)
     expect(body.code).toBe('upstream_unavailable')
     expect(Object.keys(body).sort()).toEqual(['code', 'detail'])
     for (const leak of ['127.0.0.1', '4000', 'upstream.test', 'ECONN', 'ENOTFOUND', 'fetch failed', ' at ']) {
