@@ -54,14 +54,22 @@ export const CreateAlertBody = z
     note: body.note === undefined || body.note === '' ? null : body.note,
   }))
 
-/** STUB (red step): returns the schema's output, which carries `note: null`. */
+/** The `POST /alerts` body as sent over the wire. */
+export type CreateAlertPayload = { symbol: string; condition: string; level: string; note?: string }
+
+/**
+ * The `POST /alerts` body a client sends (FR-043, D36): the user's input, with `note` trimmed and left out when empty.
+ * Never the schema's output: that carries `note: null`, which the same schema rejects on the API side.
+ */
 export function buildCreateAlertInput(fields: {
   symbol: string
   condition: string
   level: string
   note: string
-}): CreateAlertInput {
-  return CreateAlertBody.parse(fields) as unknown as CreateAlertInput
+}): CreateAlertPayload {
+  const { symbol, condition, level } = fields
+  const note = fields.note.trim()
+  return note === '' ? { symbol, condition, level } : { symbol, condition, level, note }
 }
 
 export const Alert = z

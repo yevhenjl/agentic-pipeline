@@ -391,7 +391,7 @@ describe('AlertListResponse', () => {
 })
 
 describe('buildCreateAlertInput: what the form sends is accepted by the API schema (FR-043, D36)', () => {
-  const fields = { symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' }
+  const fields = { symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' } as const
   const overTheWire = (body: unknown): unknown => JSON.parse(JSON.stringify(body))
 
   test.each(['', '   ', '\t \n'])('a blank note %j is left out of the body', (note) => {

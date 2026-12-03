@@ -1,5 +1,5 @@
 import { Alert } from '@alerts/contracts'
-import type { CreateAlertRequest } from '@alerts/contracts'
+import type { CreateAlertPayload } from '@alerts/contracts'
 
 export type Fetcher = (input: string, init: RequestInit) => Promise<Response>
 
@@ -72,7 +72,7 @@ async function send(fetcher: Fetcher, url: string, init: RequestInit, successSta
 }
 
 /** `POST /api/alerts` (FR-043); the key makes a retry safe (FR-044). */
-export function postAlert(fetcher: Fetcher, body: CreateAlertRequest, idempotencyKey: string): Promise<Outcome> {
+export function postAlert(fetcher: Fetcher, body: CreateAlertPayload, idempotencyKey: string): Promise<Outcome> {
   return send(
     fetcher,
     '/api/alerts',

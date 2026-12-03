@@ -1,4 +1,4 @@
-import { CONDITIONS, CreateAlertBody, SYMBOLS, SymbolSchema } from '@alerts/contracts'
+import { CONDITIONS, CreateAlertBody, buildCreateAlertInput, SYMBOLS, SymbolSchema } from '@alerts/contracts'
 import type { Alert, AlertSymbol, Condition } from '@alerts/contracts'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -62,7 +62,9 @@ export function AlertForm({ fetch, fill, prices, onCreated }: Props) {
 
   async function submit(): Promise<void> {
     if (inFlightRef.current) return
-    const parsed = CreateAlertBody.safeParse({ symbol, condition, level, note })
+    // The body sent is the user's input; the parse only validates it (the schema's output carries `note: null`).
+    const input = buildCreateAlertInput({ symbol, condition, level, note })
+    const parsed = CreateAlertBody.safeParse(input)
     if (!parsed.success) {
       const sorted = sortIssues(
         parsed.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
@@ -75,7 +77,7 @@ export function AlertForm({ fetch, fill, prices, onCreated }: Props) {
     setFormError(null)
     inFlightRef.current = true
     setInFlight(true)
-    const outcome = await postAlert(fetch, parsed.data, policy.current())
+    const outcome = await postAlert(fetch, input, policy.current())
     inFlightRef.current = false
     setInFlight(false)
     if (outcome.ok) {

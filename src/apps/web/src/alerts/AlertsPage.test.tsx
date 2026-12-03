@@ -360,7 +360,7 @@ describe('AlertForm: submit (FR-043, FR-044)', () => {
     })
     const body = bodyOf(http.calls[0])
     expect(body).toEqual({ symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' })
-    expect(Object.keys(body as object)).not.toContain('note')
+    expect(Object.keys(Object(body))).not.toContain('note')
   })
 
   test('the submit button is disabled while the request is in flight', async () => {
