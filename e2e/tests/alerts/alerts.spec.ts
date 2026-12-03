@@ -490,8 +490,8 @@ test('T-004-QS19: medium and wide windows keep values whole', async ({ page }) =
   await expect(ui.rows).toHaveCount(3)
   await expect(ui.rows.filter({ hasText: 'triggered' })).toHaveCount(1, { timeout: 2_000 })
 
-  // 375 px (cards) and 1440 px are checked as well: the rule holds at any width.
-  for (const width of [700, 1280, 375, 1440]) {
+  // 375 px (cards), 1440 px and 901 px (the narrowest table) are checked as well: the rule holds at any width.
+  for (const width of [700, 1280, 375, 1440, 901]) {
     await page.setViewportSize({ width, height: 800 })
     const { scrollWidth, innerWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
@@ -500,17 +500,18 @@ test('T-004-QS19: medium and wide windows keep values whole', async ({ page }) =
     expect(scrollWidth, `no horizontal scroll at ${width} px`).toBeLessThanOrEqual(innerWidth)
 
     for (const index of [0, 1, 2]) {
-      const row = cells(ui.rows.nth(index))
       // Everything but the note (which wraps anywhere): symbol, condition, level, status (with its Cancel button),
-      // created time, triggered price, triggered time.
+      // created time, triggered price, triggered time. Plain `td` locators: the cards hide empty cells, and a hidden
+      // cell has no `cell` role (an empty one has no words to break anyway).
+      const td = (column: number) => ui.rows.nth(index).locator('td').nth(column)
       const values = {
-        symbol: row.symbol,
-        condition: row.condition,
-        level: row.level,
-        status: row.status,
-        created: row.created,
-        triggeredPrice: row.triggeredPrice,
-        triggeredAt: row.triggeredAt,
+        symbol: td(0),
+        condition: td(1),
+        level: td(2),
+        status: td(4),
+        created: td(5),
+        triggeredPrice: td(6),
+        triggeredAt: td(7),
       }
       for (const [name, target] of Object.entries(values)) {
         expect(await brokenWords(target), `${name} of row ${index} at ${width} px`).toEqual([])

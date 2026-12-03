@@ -21,15 +21,21 @@ th,
 td {
   padding: 0.25rem 0.5rem;
   text-align: left;
+  /* FR-045: a short value never breaks inside a word; only the note below wraps anywhere. */
+  overflow-wrap: normal;
+}
+
+td[data-label='Note'] {
   overflow-wrap: anywhere;
 }
 
 /*
- * Narrow windows (FR-045, D37): eight columns cannot fit 375 px, so each row becomes a card whose cells carry their own
- * column name (data-label). The header row stays in the accessibility tree but is not drawn. Long levels and notes wrap
- * anywhere instead of widening the page.
+ * Narrow windows (FR-045, D37): eight columns with whole values need about 800 px (QS19: 802 px at 700 px), so below
+ * 900 px each row becomes a card whose cells carry their own
+ * column name (data-label). The header row stays in the accessibility tree but is not drawn. A long note wraps anywhere
+ * instead of widening the page; short values stay whole.
  */
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   table,
   tbody,
   tr,
