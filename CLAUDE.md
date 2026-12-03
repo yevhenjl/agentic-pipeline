@@ -44,7 +44,7 @@
 
 ### Поправки спеки после `/task-approve`
 
-Только с моего явного согласия. Правь `spec.md` и дополняй `T-xxx.decisions.md` одним коммитом `docs(T-xxx): amend spec — <что>`. Для T3 поправку после этого нужно смёржить в main (`git merge` делаю я). Каждая поправка — строка в Retro.
+Только с моего явного согласия. Правь `spec.md` и дополняй `T-xxx.decisions.md` одним коммитом `docs(T-xxx): amend spec — <что>`. Для T3 поправку после этого переносит в main `.ai/bin/task amend-main` (с моего согласия; `/task-done` без этого не пройдёт). Каждая поправка — строка в Retro.
 
 ### Definition of done
 
