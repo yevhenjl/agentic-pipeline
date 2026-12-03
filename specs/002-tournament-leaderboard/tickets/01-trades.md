@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Rate limiter moved to the shared package in its own refactor commit; challenges imports and tests updated and green.
 - [ ] Settings read once at startup with defaults (capacity 10, refill 5/s, seed `"0"`); every invalid value of the three variables fails startup with an error naming the variable (`TOURNAMENT_SEED_DEMO` is validated here, seeding itself comes in 03).
