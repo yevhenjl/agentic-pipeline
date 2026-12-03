@@ -53,3 +53,19 @@
   - ❌ fuzz-проверка «нет 5xx на любом входе» (hypothesis / schemathesis) в verify
   - ❌ pre-commit хук с ruff (`.githooks`, `core.hooksPath` в `task start`)
   - ❌ изменения из-за force-status: разовый переход на новый конвейер
+
+### Retro T-002
+- Что grill упустил (выяснилось позже): решения не сверены между собой — D16 сбрасывает backoff после снапшота, а D18 обещал рост backoff во время паузы (мок отвечал на `fetchSnapshot` в паузе); 50 уровней мока (D21) при шаге 0.5 дают ~10 строк, поэтому отсечка топ-15 (D14) не наблюдаема; путь refill мока недостижим.
+- Поправки спеки после approve (сколько и какие): 2, одним коммитом `0389319` на ревью — D18 (в паузе мок не отвечает и на `fetchSnapshot`, backoff растёт) и D21 (150 уровней на сторону, удаления ниже 10 уровней, refill в той же дельте).
+- Где spec / plan / разбиение разошлись с тем, что реально пришлось делать: Technical direction не назвал файл для `FeedTransport` — появился `transport.ts`; `OrderBook.tsx` экспортирует презентационный `OrderBookPanel` и `OrderBook` с хуком; `App` принимает `feed` для тестов. Остальное шло по 8 срезам из Technical direction.
+- Implementer: implement #2 и исправления ревью — субагент на Sonnet (`claude-sonnet-5-5` в транскриптах), без остановок. 10 отклонений, все раскрыты в отчёте. Срез `book` сделан без наблюдаемого красного теста. `sed -i` в стиле GNU падал на macOS 3 раза (в implement #1 из-за этого закоммичен красный тест), regex-замена python испортила `within(...)`. Красный по lint коммит `b3a973f`, починен `f2fc262`. На исправлениях ревью `task brief` отказал при статусе `review` (бриф основной сессии велел его запустить). Agent tool запускал всех субагентов в фоне, хотя skills требуют foreground.
+- Находки code-review: Standards — 0 hard, ~12 judgement calls; исправлены 6 (таймер мока, `barMaxTotal`, `publishIntervalMs`, термины GLOSSARY, `discardBook`, `minOf`/`maxOf`), отклонены как ложные/невыгодные 5 (дубли guard и кодирования size, 6 параметров, локальные имена, `isBid`-ветвления в моке, branded types), не трогали `paused` в `App`. Spec — 3 пробела (2 → поправки спеки, 1 = таймер мока) и 6 наблюдений: (c)1 смена шага при пустой книге и (c)6 мёртвый refill исправлены, 4 соответствуют спеке. Итог: 14 коммитов `test`/`fix(T-002)`, verify PASS (204 теста).
+- Обходы ворот (force-status): не было. Implement #1 откачен вручную (см. строку implement #1 выше).
+- Кандидаты retro: принятые (→ коммит) / отклонённые, по строке на каждый:
+  - ✅ `commit-msg` хук: lint, tsc, ruff на staged-коде, коммиты `test(...)` пропускаются; включён `git config core.hooksPath .githooks` → `321014a`
+  - ✅ implementer правит файлы через Edit/Write, не sed/скриптами → `3dbc70d`
+  - ✅ grilling сверяет решения между собой (сброс vs рост, числа мока vs UI) — в CLAUDE.md, этап 1 (менять skills нельзя) → `7e3a102`
+  - ✅ `task brief` работает и при статусе `review` → `5582377`
+  - ✅ vitest: node по умолчанию, jsdom только для `*.test.tsx` (14.7 s → 6.3 s) → `c3f9ddd`
+  - ❌ убрать no-op «запускай в foreground» из skills `/task-*` и `code-review`
+  - ❌ автоматическая проверка запрещённых терминов GLOSSARY в коде
