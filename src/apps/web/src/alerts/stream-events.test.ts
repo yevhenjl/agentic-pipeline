@@ -25,8 +25,8 @@ const TRIGGERED = alert({
   triggeredPrice: '100000.12',
 })
 
-function logger(): Logger & { warn: ReturnType<typeof vi.fn> } {
-  return { warn: vi.fn() }
+function logger() {
+  return { warn: vi.fn<Logger['warn']>() }
 }
 
 function frame(event: string | null, data: unknown, id: string | null = null) {
