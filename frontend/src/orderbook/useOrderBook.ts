@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Book } from './book'
 import { DEFAULT_STEP, EMPTY_PROJECTION, project, type Projection } from './projection'
 import { createInitialState, syncReducer, type SyncCommand, type SyncEvent, type SyncState, type SyncStatus } from './sync'
 import { realScheduler, type FeedTransport, type Scheduler, type TimerHandle } from './transport'
@@ -54,6 +55,8 @@ function startController(
   let state: SyncState = createInitialState()
   let step = DEFAULT_STEP
   let projection: Projection = EMPTY_PROJECTION
+  /** Last applied book; kept while the book is discarded so a step change can re-project it (D19). */
+  let lastBook: Book | null = null
   let publishedStatus: SyncStatus | null = null
   let dirty = false
   let disposed = false
@@ -118,7 +121,10 @@ function startController(
 
   const publishNow = (): void => {
     if (state.book !== null) {
-      projection = project(state.book, step)
+      lastBook = state.book
+    }
+    if (lastBook !== null) {
+      projection = project(lastBook, step)
     }
     publishedStatus = state.status
     dirty = false
