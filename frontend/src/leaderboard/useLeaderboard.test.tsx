@@ -301,6 +301,57 @@ describe('useLeaderboard: reconnect', () => {
     await resolveSnapshot(transport, 1, 5)
   })
 
+  it('counts a snapshot request not answered within 5000 ms as failed and retries with the backoff', async () => {
+    const { transport, hook, warn } = setup()
+    act(() => {
+      transport.open()
+    })
+    expect(transport.snapshotRequests).toHaveLength(1)
+    await advance(4999)
+    expect(transport.snapshotRequests).toHaveLength(1)
+    expect(warn).not.toHaveBeenCalled()
+    await advance(1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.status).toBe('syncing')
+    await advance(499)
+    expect(transport.snapshotRequests).toHaveLength(1)
+    await advance(1)
+    expect(transport.snapshotRequests).toHaveLength(2)
+    // The second request hangs too: the next retry waits the next backoff step (1000 ms) after the timeout.
+    await advance(5000 + 999)
+    expect(transport.snapshotRequests).toHaveLength(2)
+    await advance(1)
+    expect(transport.snapshotRequests).toHaveLength(3)
+    await resolveSnapshot(transport, 2, 9)
+    expect(hook.result.current.status).toBe('live')
+    expect(hook.result.current.applied?.seq).toBe(9)
+  })
+
+  it('ignores a snapshot that arrives after its request timed out', async () => {
+    const { transport, hook } = setup()
+    act(() => {
+      transport.open()
+    })
+    await advance(5000)
+    await resolveSnapshot(transport, 0, 99) // late answer of the timed-out request
+    expect(hook.result.current.status).toBe('syncing')
+    expect(hook.result.current.applied).toBeNull()
+    await advance(500)
+    await resolveSnapshot(transport, 1, 7)
+    expect(hook.result.current.applied?.seq).toBe(7)
+  })
+
+  it('does not time out a snapshot request that was answered', async () => {
+    const { transport, warn } = setup()
+    act(() => {
+      transport.open()
+    })
+    await resolveSnapshot(transport, 0, 5)
+    await advance(5000)
+    expect(warn).not.toHaveBeenCalled()
+    expect(transport.snapshotRequests).toHaveLength(1)
+  })
+
   it('retries an invalid snapshot with the next backoff step', async () => {
     const { transport, hook } = setup()
     act(() => {
