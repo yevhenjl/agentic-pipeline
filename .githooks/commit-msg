@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Blocks commits whose staged code fails lint, typecheck or format.
+# test(...) commits are skipped: a failing-test commit is a deliberate TDD step.
+# Enable once per clone: git config core.hooksPath .githooks
+set -uo pipefail
+
+subject="$(head -n1 "$1")"
+case "$subject" in
+  test\(*|Merge*|fixup!*|squash!*) exit 0 ;;
+esac
+
+root="$(git rev-parse --show-toplevel)"
+staged="$(git diff --cached --name-only)"
+fail=0
+
+run() { # dir, label, command...
+  local dir="$1" label="$2"; shift 2
+  if ! out="$(cd "$root/$dir" && "$@" 2>&1)"; then
+    echo "⛔ commit-msg: $label failed in $dir/" >&2
+    echo "$out" | tail -20 >&2
+    fail=1
+  fi
+}
+
+if grep -q '^frontend/' <<<"$staged"; then
+  run frontend "lint" npm run lint --silent
+  run frontend "tsc" npx tsc -b
+fi
+if grep -q '^backend/' <<<"$staged"; then
+  run backend "ruff" uv run ruff check .
+  run backend "ruff format" uv run ruff format --check .
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "Fix the errors above and commit again (test(...) commits are exempt)." >&2
+fi
+exit "$fail"
