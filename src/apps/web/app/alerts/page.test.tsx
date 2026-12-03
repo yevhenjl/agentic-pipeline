@@ -11,6 +11,12 @@ vi.mock('next/headers', () => ({
   }),
 }))
 
+let snapshotResult: unknown = null
+const loadSnapshot = vi.fn<(uid: string) => Promise<unknown>>(async () => snapshotResult)
+vi.mock('../../src/server/upstream', () => ({
+  loadSnapshot: (uid: string) => loadSnapshot(uid),
+}))
+
 import Page from './page'
 import { SignInForm } from './sign-in'
 
@@ -22,6 +28,8 @@ type SignInAction = (
 describe('/alerts page', () => {
   beforeEach(() => {
     uidCookie = undefined
+    snapshotResult = null
+    loadSnapshot.mockClear()
   })
 
   test('without a cookie it renders the Sign in form', async () => {
@@ -43,6 +51,47 @@ describe('/alerts page', () => {
     render(await Page())
     expect(screen.getByRole('heading', { name: 'Price alerts', level: 1 })).toBeInTheDocument()
     expect(screen.queryByRole('form', { name: 'Sign in' })).not.toBeInTheDocument()
+  })
+
+  test('without a valid cookie the snapshot is not fetched', async () => {
+    uidCookie = 'a b'
+    render(await Page())
+    expect(loadSnapshot).not.toHaveBeenCalled()
+  })
+
+  test('with a valid cookie the list is fetched for that user and rendered in the page', async () => {
+    uidCookie = 'alice'
+    snapshotResult = {
+      lastEventId: 'k3j9x0aa-7',
+      alerts: [
+        {
+          id: '3b1f2c4e-0000-4000-8000-000000000000',
+          symbol: 'BTCUSDT',
+          condition: 'crossing_up',
+          level: '100000.5',
+          note: 'tp',
+          status: 'active',
+          createdAt: '2026-12-03T10:00:00.000Z',
+          triggeredAt: null,
+          triggeredPrice: null,
+          cancelledAt: null,
+        },
+      ],
+    }
+    render(await Page())
+    expect(loadSnapshot).toHaveBeenCalledWith('alice')
+    expect(screen.getByText('100000.5')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load alerts')).not.toBeInTheDocument()
+  })
+
+  test('when the snapshot cannot be loaded the page still renders: banner, empty list, reconnecting', async () => {
+    uidCookie = 'alice'
+    snapshotResult = null
+    render(await Page())
+    expect(screen.getByRole('heading', { name: 'Price alerts', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Could not load alerts')).toBeInTheDocument()
+    expect(screen.getByText('No alerts yet')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Connection' })).toHaveTextContent(/^reconnecting$/)
   })
 })
 
