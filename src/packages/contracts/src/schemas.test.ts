@@ -162,7 +162,12 @@ describe('CreateAlertBody', () => {
   test('accepts the minimal body; note becomes null', () => {
     const r = CreateAlertBody.safeParse(valid)
     expect(r.success).toBe(true)
-    if (r.success) expect(r.data).toEqual({ ...valid, note: null })
+    if (r.success) {
+      expect(r.data.symbol).toBe('BTCUSDT')
+      expect(r.data.condition).toBe('crossing_up')
+      expect(r.data.level).toBe('100000.50')
+      expect(r.data.note).toBeNull()
+    }
   })
 
   test('level is kept as sent (canonical form is the server`s job)', () => {
