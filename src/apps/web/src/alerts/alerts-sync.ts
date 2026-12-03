@@ -194,8 +194,9 @@ export function createAlertsSync(deps: SyncDeps, initial: AlertListResponse | nu
           handleFrame(frame)
         }
       }
-    } catch {
-      // A broken or aborted connection ends the stream like a clean end does.
+    } catch (error) {
+      // A broken connection ends the stream like a clean end does; one we abandoned ourselves is not worth a line.
+      if (token === streamToken) logger.warn('the event stream broke', error)
     }
     if (token === streamToken) dispatch({ type: 'stream-ended', now: clock() })
   }
