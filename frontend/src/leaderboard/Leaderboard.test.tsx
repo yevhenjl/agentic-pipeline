@@ -1,5 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeTransport } from './fakeTransport'
 import { Leaderboard } from './Leaderboard'
 import type { Entry } from './messages'
@@ -207,5 +207,66 @@ describe('Leaderboard', () => {
     push(transport, 11, [...top(2), entry(3, 'me')], entry(3, 'me'))
     expect(dataRows().map((r) => cells(r)[1])).toEqual(['bot-1', 'bot-2', 'me'])
     expect(screen.queryByTestId('pinned-standing')).not.toBeInTheDocument()
+  })
+})
+
+describe('Leaderboard: connection loss', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows reconnecting, keeps the last rows visible and dimmed, and goes live again after the reconnect', async () => {
+    vi.useFakeTimers()
+    const transport = mount()
+    await load(transport, [entry(1, 'a', '1.00'), entry(2, 'b', '0.50')])
+    act(() => {
+      transport.drop()
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('reconnecting')
+    expect(screen.getByRole('table', { name: 'Leaderboard' })).toHaveClass('dimmed')
+    expect(dataRows().map((r) => cells(r)[1])).toEqual(['a', 'b'])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600) // first backoff step is 400 to 600 ms
+    })
+    expect(transport.connectCalls).toBe(2)
+    act(() => {
+      transport.open()
+    })
+    await act(async () => {
+      transport.snapshotRequests[1].resolve(JSON.stringify(body(20, [entry(1, 'b', '2.00'), entry(2, 'a', '1.00')])))
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('live')
+    expect(screen.getByRole('table', { name: 'Leaderboard' })).not.toHaveClass('dimmed')
+    expect(dataRows().map(cells)).toEqual([
+      ['1', 'b', '+2.00%', '▲'],
+      ['2', 'a', '+1.00%', '▼'],
+    ])
+  })
+})
+
+describe('Leaderboard: real transport by default', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('opens the feed of the tournament for the current user when no transport is injected', () => {
+    const urls: string[] = []
+    class StubSocket {
+      onopen = null
+      onmessage = null
+      onclose = null
+      onerror = null
+      constructor(url: string) {
+        urls.push(url)
+      }
+      close(): void {
+        // nothing to close
+      }
+    }
+    vi.stubGlobal('WebSocket', StubSocket)
+    render(<Leaderboard tournamentId="demo" currentUserId="demo-user" />)
+    expect(urls).toEqual([`ws://${window.location.host}/api/tournaments/demo/ws?user_id=demo-user`])
   })
 })

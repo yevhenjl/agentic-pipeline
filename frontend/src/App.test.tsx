@@ -1,10 +1,32 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { FakeTransport } from './leaderboard/fakeTransport'
 import { createMockFeed } from './orderbook/mockFeed'
 import { realScheduler } from './orderbook/transport'
+
+/** The leaderboard builds a real WebSocket by default; tests must not touch the network. */
+class SilentSocket {
+  onopen = null
+  onmessage = null
+  onclose = null
+  onerror = null
+  close(): void {
+    // nothing to close
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('WebSocket', SilentSocket)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const orderBookStatus = (): HTMLElement => within(screen.getByRole('region', { name: 'Order book' })).getByRole('status')
 
 describe('App', () => {
   it('renders the trading pair heading', () => {
@@ -19,7 +41,7 @@ describe('App demo controls', () => {
     expect(screen.getByRole('table', { name: 'Asks' })).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Bids' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Grouping' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(orderBookStatus()).toBeInTheDocument()
   })
 
   it('toggles the pause button between Pause feed and Resume feed', async () => {
@@ -50,6 +72,51 @@ describe('App demo controls', () => {
   })
 })
 
+describe('App leaderboard', () => {
+  it('renders the demo leaderboard for demo-user next to the order book', () => {
+    const transport = new FakeTransport()
+    render(<App leaderboardTransport={transport} />)
+    expect(screen.getByRole('region', { name: 'Order book' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Tournament leaderboard' })).toHaveAttribute('data-tournament-id', 'demo')
+    expect(screen.getByRole('table', { name: 'Leaderboard' })).toBeInTheDocument()
+    expect(transport.connectCalls).toBe(1)
+  })
+
+  it('highlights demo-user in the leaderboard', async () => {
+    const transport = new FakeTransport()
+    render(<App leaderboardTransport={transport} />)
+    act(() => {
+      transport.open()
+    })
+    await act(async () => {
+      transport.snapshotRequests[0].resolve(
+        JSON.stringify({
+          seq: 1,
+          entries: [{ rank: 1, user_id: 'bot-01', pnl_pct: '1.00' }],
+          standing: { rank: 31, user_id: 'demo-user', pnl_pct: '-0.50' },
+        }),
+      )
+      await Promise.resolve()
+    })
+    const pinned = screen.getByTestId('pinned-standing')
+    expect(pinned).toHaveTextContent('demo-user')
+    expect(pinned).toHaveTextContent('-0.50%')
+  })
+
+  it('opens the real feed of tournament demo for demo-user by default', () => {
+    const urls: string[] = []
+    class RecordingSocket extends SilentSocket {
+      constructor(url: string) {
+        super()
+        urls.push(url)
+      }
+    }
+    vi.stubGlobal('WebSocket', RecordingSocket)
+    render(<App />)
+    expect(urls).toEqual([`ws://${window.location.host}/api/tournaments/demo/ws?user_id=demo-user`])
+  })
+})
+
 describe('App with the mock feed', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -58,11 +125,11 @@ describe('App with the mock feed', () => {
   it('syncs to live and fills both sides, then recovers from Kill feed', async () => {
     vi.useFakeTimers()
     render(<App />)
-    expect(screen.getByRole('status')).toHaveTextContent('connecting')
+    expect(orderBookStatus()).toHaveTextContent('connecting')
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
-    expect(screen.getByRole('status')).toHaveTextContent('live')
+    expect(orderBookStatus()).toHaveTextContent('live')
     // 150 mock levels at tick 0.1 group into about 30 rows at step 0.5; the top-15 cut applies (header row + 15 rows)
     expect(within(screen.getByRole('table', { name: 'Asks' })).getAllByRole('row')).toHaveLength(16)
     expect(within(screen.getByRole('table', { name: 'Bids' })).getAllByRole('row')).toHaveLength(16)
@@ -71,10 +138,10 @@ describe('App with the mock feed', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(100)
     })
-    expect(screen.getByRole('status')).toHaveTextContent('reconnecting')
+    expect(orderBookStatus()).toHaveTextContent('reconnecting')
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
     })
-    expect(screen.getByRole('status')).toHaveTextContent('live')
+    expect(orderBookStatus()).toHaveTextContent('live')
   })
 })
