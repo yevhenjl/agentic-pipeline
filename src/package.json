@@ -1,0 +1,13 @@
+{
+  "name": "alerts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "test": "bun run --filter '*' test",
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "bun run --filter '*' lint",
+    "start": "bun run --filter '@alerts/api' --filter '@alerts/web' start"
+  }
+}
