@@ -141,6 +141,12 @@ class FakeStream {
       for (let i = 0; i < 5; i += 1) await Promise.resolve()
     })
   }
+  async breakWith(error: Error) {
+    await act(async () => {
+      this.push(error)
+      for (let i = 0; i < 5; i += 1) await Promise.resolve()
+    })
+  }
   async end() {
     await act(async () => {
       this.push({ done: true })
@@ -266,6 +272,25 @@ describe('useAlertsSync: connecting and the indicator (FR-038, FR-041, D34)', ()
     await s.time.advance(500)
     expect(s.streams).toHaveLength(2)
     expect(s.streams[1]?.lastEventId).toBe(`${EPOCH}-8`)
+  })
+
+  test('a stream that breaks is logged with its error, then handled like an end', async () => {
+    const s = setup(SNAP)
+    await s.streams[0]?.open()
+    const error = new Error('connection reset')
+    await s.streams[0]?.breakWith(error)
+    expect(s.logger.warn).toHaveBeenCalledTimes(1)
+    expect(s.logger.warn).toHaveBeenCalledWith(expect.stringMatching(/stream/i), error)
+    expect(s.view().connection).toBe('reconnecting')
+    await s.time.advance(500)
+    expect(s.streams).toHaveLength(2)
+  })
+
+  test('a clean end of the stream is not logged', async () => {
+    const s = setup(SNAP)
+    await s.streams[0]?.open()
+    await s.streams[0]?.end()
+    expect(s.logger.warn).not.toHaveBeenCalled()
   })
 })
 
