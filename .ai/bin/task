@@ -415,6 +415,12 @@ run_e2e() { # печатает отчёт и строку E2E: PASS|FAIL|SKIP; �
   echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "E2E: FAIL"; return 1
 }
 
+commit_verification() { # файл браузерной проверки пишет /task-review (основная сессия), это не остаток implementer
+  local vf; vf="$(verification_file)"
+  [ -f "$vf" ] && [ -n "$(git status --porcelain -- "$vf")" ] || return 0
+  commit_paths "docs($ID): browser verification" "$vf" || true
+}
+
 check_verification() { # для done: браузерная проверка есть, зелёная и сделана на текущем коде
   local vf c id
   ui_changed || return 0
@@ -507,6 +513,7 @@ cmd_pre() {
       verify > /tmp/task-verify.$$ 2>&1 || true
       run_e2e >> /tmp/task-verify.$$ 2>&1 || true
       commit_lockfiles
+      commit_verification
       if [ -n "$(git status --porcelain)" ]; then
         echo "⚠️ implementer оставил незакоммиченные изменения — коммичу их (отметь в pilot-log):"
         git status --short | sed 's/^/   /'
@@ -733,6 +740,7 @@ cmd_done() {
   commit_paths "docs($ID): retro" .ai/pilot-log.md || true
   verify; [ $VERIFY_OK -eq 1 ] || die "verify не прошёл"
   run_e2e || die "e2e не прошёл"
+  commit_verification
   check_verification
   commit_lockfiles
   [ -z "$(git status --porcelain)" ] || die "есть незакоммиченные изменения: $(git status --porcelain | tr '\n' ' ')"
