@@ -350,6 +350,19 @@ describe('AlertForm: submit (FR-043, FR-044)', () => {
     expect(bodyOf(call)).toEqual({ symbol: 'ETHUSDT', condition: 'crossing_down', level: '3500.50', note: 'tp' })
   })
 
+  test.each(['', '   '])('an empty note (%j) leaves the note key out of the body, never null', async (typed) => {
+    const { user, http } = setup(snapshot(), reply(201, alert(9)))
+    await user.type(levelBox(), '100000')
+    if (typed !== '') await user.type(noteBox(), typed)
+    await user.click(createButton())
+    await waitFor(() => {
+      expect(http.calls).toHaveLength(1)
+    })
+    const body = bodyOf(http.calls[0])
+    expect(body).toEqual({ symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' })
+    expect(Object.keys(body as object)).not.toContain('note')
+  })
+
   test('the submit button is disabled while the request is in flight', async () => {
     const pending = deferred()
     const { user } = setup(snapshot(), pending.reply)

@@ -3,6 +3,7 @@ import {
   Alert,
   AlertIdSchema,
   AlertListResponse,
+  buildCreateAlertInput,
   ConditionSchema,
   CreateAlertBody,
   DecimalSchema,
@@ -386,5 +387,31 @@ describe('AlertListResponse', () => {
     expect(accepts(AlertListResponse, { lastEventId: 'k3j9x0aa-1', alerts: [{ ...activeAlert, level: 5 }] })).toBe(false)
     expect(accepts(AlertListResponse, { alerts: [] })).toBe(false)
     expect(accepts(AlertListResponse, { lastEventId: 'k3j9x0aa-1' })).toBe(false)
+  })
+})
+
+describe('buildCreateAlertInput: what the form sends is accepted by the API schema (FR-043, D36)', () => {
+  const fields = { symbol: 'BTCUSDT', condition: 'crossing_up', level: '100000' }
+  const overTheWire = (body: unknown): unknown => JSON.parse(JSON.stringify(body))
+
+  test.each(['', '   ', '\t \n'])('a blank note %j is left out of the body', (note) => {
+    const body = buildCreateAlertInput({ ...fields, note })
+    expect('note' in body).toBe(false)
+    expect(overTheWire(body)).toEqual(fields)
+    const parsed = CreateAlertBody.safeParse(overTheWire(body))
+    expect(parsed.success).toBe(true)
+    expect(parsed.data).toEqual({ ...fields, note: null })
+  })
+
+  test.each(['take profit', '  take profit  ', 'a'.repeat(140)])('a note %j is sent trimmed and accepted', (note) => {
+    const body = buildCreateAlertInput({ ...fields, note })
+    expect(body.note).toBe(note.trim())
+    const parsed = CreateAlertBody.safeParse(overTheWire(body))
+    expect(parsed.success).toBe(true)
+    expect(parsed.data).toEqual({ ...fields, note: note.trim() })
+  })
+
+  test('the API schema rejects an explicit null note, so the body must never carry one', () => {
+    expect(accepts(CreateAlertBody, { ...fields, note: null })).toBe(false)
   })
 })

@@ -54,6 +54,16 @@ export const CreateAlertBody = z
     note: body.note === undefined || body.note === '' ? null : body.note,
   }))
 
+/** STUB (red step): returns the schema's output, which carries `note: null`. */
+export function buildCreateAlertInput(fields: {
+  symbol: string
+  condition: string
+  level: string
+  note: string
+}): CreateAlertInput {
+  return CreateAlertBody.parse(fields) as unknown as CreateAlertInput
+}
+
 export const Alert = z
   .object({
     id: AlertIdSchema,
