@@ -1,10 +1,17 @@
+import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import './globals.css'
 
-// Stub: replaced by the real layout in the next commit.
+export const metadata: Metadata = {
+  title: 'Price alerts',
+}
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <div id="root">{children}</div>
+      </body>
     </html>
   )
 }

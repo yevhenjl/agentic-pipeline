@@ -1,4 +1,8 @@
-// Stub: replaced by the real component in the next commit.
+/** The alerts page. Empty for now; the form, list and live sync arrive in later tickets. */
 export function AlertsPage() {
-  return null
+  return (
+    <main>
+      <h1>Price alerts</h1>
+    </main>
+  )
 }
