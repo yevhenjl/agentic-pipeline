@@ -331,3 +331,25 @@ describe('mock feed: pause and kill (D18)', () => {
     expect(p.closes).toBe(0)
   })
 })
+
+describe('mock feed: timer cleanup', () => {
+  it('close() clears a pending snapshot timer, so no timer outlives the connection', async () => {
+    const p = probe()
+    p.feed.connect()
+    await vi.advanceTimersByTimeAsync(100)
+    void p.feed.fetchSnapshot()
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    p.feed.close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('kill() clears a pending snapshot timer too', async () => {
+    const p = probe()
+    p.feed.connect()
+    await vi.advanceTimersByTimeAsync(100)
+    void p.feed.fetchSnapshot()
+    p.feed.kill()
+    expect(p.closes).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
