@@ -25,6 +25,7 @@ export class PricesModule {
     const controllers: Type<unknown>[] = []
     if (mode === 'random') providers.push(PriceTicker)
     else controllers.push(TestTicksController)
-    return { module: PricesModule, providers, controllers, exports: [PriceBook, PriceService, TriggerIndex] }
+    // Global: the alerts side (level check) injects the same `PriceBook` the price service updates (ADR-0004).
+    return { module: PricesModule, global: true, providers, controllers, exports: [PriceBook, PriceService, TriggerIndex] }
   }
 }

@@ -1,6 +1,7 @@
 import type { NestApplicationOptions, Type } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import type { NestExpressApplication } from '@nestjs/platform-express'
+import { AlertsModule } from './alerts/alerts.module'
 import { AppModule } from './app.module'
 import { defaultDeps, type AppDeps } from './common/deps'
 import { ErrorFilter } from './common/error.filter'
@@ -8,7 +9,7 @@ import type { PriceMode } from './config'
 import { PricesModule } from './prices/prices.module'
 
 /** Feature modules. Ticket 02 adds `AlertsModule`, ticket 03 adds `PricesModule`. */
-const MODULES: Type<unknown>[] = []
+const MODULES: Type<unknown>[] = [AlertsModule]
 
 export interface BuildAppOptions {
   /** `random` (default): generated ticks, no test endpoint. `manual`: no generated ticks, `POST /__test/ticks` exists. */
