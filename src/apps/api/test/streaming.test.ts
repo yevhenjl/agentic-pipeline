@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import net from 'node:net'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { buildApp } from '../src/build-app'
+import { boundAddress } from '../src/common/address'
 import { MAX_UNSENT_BYTES, exceedsUnsentLimit, unsentBytes } from '../src/common/backpressure'
 import { probe, ProbeModule } from './support/probe-module'
 
@@ -20,7 +21,7 @@ async function start(): Promise<number> {
   const app = await buildApp({}, { extraModules: [ProbeModule], logger: false })
   await app.listen(0, '127.0.0.1')
   running = app
-  return (app.getHttpServer().address() as { port: number }).port
+  return boundAddress(app.getHttpServer()).port
 }
 
 describe('streamed response under Bun', () => {

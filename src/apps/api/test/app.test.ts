@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { NestExpressApplication } from '@nestjs/platform-express'
 import { buildApp } from '../src/build-app'
 import { bootstrap } from '../src/bootstrap'
+import { boundAddress } from '../src/common/address'
 import { ProbeModule } from './support/probe-module'
 
 let running: NestExpressApplication | null = null
@@ -15,8 +16,7 @@ async function start(): Promise<string> {
   const app = await buildApp({}, { extraModules: [ProbeModule], logger: false })
   await app.listen(0, '127.0.0.1')
   running = app
-  const address = app.getHttpServer().address() as { port: number }
-  return `http://127.0.0.1:${address.port}`
+  return `http://127.0.0.1:${boundAddress(app.getHttpServer()).port}`
 }
 
 describe('global error filter', () => {
@@ -67,8 +67,7 @@ describe('bootstrap', () => {
     running = app
     expect(address.host).toBe('127.0.0.1')
     expect(address.port).toBeGreaterThan(0)
-    const bound = app.getHttpServer().address() as { address: string }
-    expect(bound.address).toBe('127.0.0.1')
+    expect(boundAddress(app.getHttpServer()).host).toBe('127.0.0.1')
   })
 
   test('enables shutdown hooks: the process gets a SIGTERM listener that closing the app removes', async () => {
