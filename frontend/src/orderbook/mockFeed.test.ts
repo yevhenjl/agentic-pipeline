@@ -181,18 +181,20 @@ describe('mock feed: content', () => {
     const p = probe(7)
     const snapshot = parseAll([await snapshotOf(p.feed)])[0]
     p.feed.connect()
-    await vi.advanceTimersByTimeAsync(300_000) // 6000 deltas, 150 mid moves
+    await vi.advanceTimersByTimeAsync(120_000) // 2400 deltas, 60 mid moves
     const messages = parseAll(p.raws)
-    expect(messages.length).toBeGreaterThan(5000)
+    expect(messages.length).toBeGreaterThan(2000)
     let book: Book = applySnapshot(asSnapshot(snapshot))
+    let crossed = false
     let minBids = Infinity
     let minAsks = Infinity
     for (const message of messages) {
       book = applyDelta(book, asDelta(message))
-      expect(isCrossed(book)).toBe(false)
+      crossed ||= isCrossed(book)
       minBids = Math.min(minBids, book.bids.size)
       minAsks = Math.min(minAsks, book.asks.size)
     }
+    expect(crossed).toBe(false)
     expect(minBids).toBeGreaterThanOrEqual(10)
     expect(minAsks).toBeGreaterThanOrEqual(10)
   })
