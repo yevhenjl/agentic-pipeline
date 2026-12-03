@@ -9,6 +9,8 @@ export const appPath = process.env.APP_PATH ?? '/'
 export const apiURL = process.env.API_URL ?? 'http://127.0.0.1:8000'
 
 const taskBin = process.env.TASK_BIN ?? '../.ai/bin/task'
+// `.ai/bin/task e2e` sets SERVE_APP to the recipe under test (.ai/serve.env or .ai/serve.d/<app>.env);
+// it is inherited below, so backend controls act on the same app the test runs against.
 const serve = (action: string, appEnv?: string): void => {
   const env = appEnv === undefined ? process.env : { ...process.env, SERVE_APP_ENV: appEnv }
   execFileSync(taskBin, ['serve', action], { stdio: 'inherit', env })

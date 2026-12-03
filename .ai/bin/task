@@ -505,18 +505,65 @@ verify() {
 # гасил и дочерние (vite, reload-воркеры). PID и логи — в .ai/run/serve/ (в .gitignore).
 
 SERVE_ENV_REL=".ai/serve.env"
+# Named recipes: .ai/serve.d/<app>.env, same variables. The default app is .ai/serve.env.
+# Choice: `serve --app <name>` or env SERVE_APP; otherwise, on a task branch that changes the
+# dirs of exactly one named recipe (BACKEND_DIR/FRONTEND_DIR), that recipe; otherwise default.
+SERVE_D_REL=".ai/serve.d"
+
+serve_recipe_file() { # app → path relative to ROOT
+  if [ "$1" = default ]; then echo "$SERVE_ENV_REL"; else echo "$SERVE_D_REL/$1.env"; fi
+}
+
+serve_apps() { # default first, then named recipes
+  local f; echo default
+  for f in "$ROOT/$SERVE_D_REL"/*.env; do
+    if [ -f "$f" ]; then basename "$f" .env; fi
+  done
+}
+
+serve_recipe_dirs() { # app → BACKEND_DIR and FRONTEND_DIR of its recipe, one per line
+  ( BACKEND_DIR=""; FRONTEND_DIR=""
+    # shellcheck disable=SC1090
+    . "$ROOT/$(serve_recipe_file "$1")" >/dev/null 2>&1
+    for d in "$BACKEND_DIR" "$FRONTEND_DIR"; do [ -z "$d" ] || echo "$d"; done )
+}
+
+serve_app_exists() { # app → its recipe and every dir it launches exist (the code may not be built yet)
+  local d; [ -f "$ROOT/$(serve_recipe_file "$1")" ] || return 1
+  while IFS= read -r d; do [ -d "$ROOT/$d" ] || return 1; done < <(serve_recipe_dirs "$1")
+}
+
+serve_pick_app() { # the app this branch is about (see header comment)
+  if [ -n "${SERVE_APP:-}" ]; then echo "$SERVE_APP"; return; fi
+  local base app d hits="" changed
+  base="$(git merge-base main HEAD 2>/dev/null || true)"
+  if [ -n "$base" ]; then
+    changed="$(changed_since "$base")"
+    for app in $(serve_apps); do
+      [ "$app" != default ] || continue
+      while IFS= read -r d; do
+        if grep -q "^$d/" <<<"$changed"; then hits="$hits $app"; break; fi
+      done < <(serve_recipe_dirs "$app")
+    done
+  fi
+  set -- $hits
+  if [ $# -eq 1 ]; then echo "$1"; else echo default; fi
+}
 
 serve_load() {
-  [ -f "$ROOT/$SERVE_ENV_REL" ] || die "нет $SERVE_ENV_REL — рецепт запуска приложения"
+  SERVE_APP="$(serve_pick_app)"
+  local rf; rf="$(serve_recipe_file "$SERVE_APP")"
+  [ -f "$ROOT/$rf" ] || die "нет $rf — рецепт запуска приложения '$SERVE_APP'"
   BACKEND_DIR=""; BACKEND_CMD=""; BACKEND_PORT=8000; BACKEND_READY_PATH=/
   FRONTEND_DIR=""; FRONTEND_CMD=""; FRONTEND_PORT=5173; FRONTEND_READY_PATH=/
   APP_ENV=""; APP_PATH=/; READY_TIMEOUT=60
   # shellcheck disable=SC1090
-  . "$ROOT/$SERVE_ENV_REL"
+  . "$ROOT/$rf"
   # SERVE_APP_ENV, when set (even empty), replaces APP_ENV for this run: e2e uses it to start the
   # backend in another mode, e.g. without demo seeding (e2e/support/app.ts backend.restart({ appEnv })).
   if [ -n "${SERVE_APP_ENV+x}" ]; then APP_ENV="$SERVE_APP_ENV"; fi
-  SV="${ROOT:?}/.ai/run/serve"
+  if [ "$SERVE_APP" = default ]; then SV="${ROOT:?}/.ai/run/serve"; else SV="${ROOT:?}/.ai/run/serve/$SERVE_APP"; fi
+  export SERVE_APP
 }
 
 http_up() { [ "$(curl -s -o /dev/null -m 2 -w '%{http_code}' "$1" 2>/dev/null || true)" != "000" ]; }
@@ -562,14 +609,19 @@ proc_stop() { # name
 
 serve_info() {
   local dirty=""; [ -z "$(git status --porcelain)" ] || dirty="+dirty"
+  echo "APP: $SERVE_APP ($(serve_recipe_file "$SERVE_APP"))"
   echo "APP_URL: http://127.0.0.1:$(proc_port "$(app_proc)")$APP_PATH"
   [ -z "$BACKEND_CMD" ] || echo "API_URL: http://127.0.0.1:$BACKEND_PORT"
   echo "COMMIT: $(git rev-parse --short HEAD)$dirty"
   echo "LOGS: $SV/"
-  echo "CONTROL: .ai/bin/task serve stop | stop-backend | start-backend | restart-backend | status"
+  echo "CONTROL: .ai/bin/task serve --app $SERVE_APP stop | stop-backend | start-backend | restart-backend | status"
 }
 
-cmd_serve() { # start (default) | stop | status | stop-backend | start-backend | restart-backend
+cmd_serve() { # [--app NAME] start (default) | stop | status | stop-backend | start-backend | restart-backend
+  if [ "${1:-}" = --app ]; then
+    [ -n "${2:-}" ] || die "serve --app: нужно имя рецепта ($(serve_apps | tr '\n' ' '))"
+    SERVE_APP="$2"; shift 2
+  fi
   serve_load
   case "${1:-start}" in
     start)
@@ -630,7 +682,7 @@ verification_file() {
   if [ "$TIER" = "T1" ]; then echo ".ai/tasks/$ID.verification.md"; else echo "$(feature_dir)/verification.md"; fi
 }
 
-e2e_tests() { ls "$ROOT"/e2e/tests/*.spec.ts 2>/dev/null || true; }
+e2e_tests() { find "$ROOT/e2e/tests" -name '*.spec.ts' 2>/dev/null || true; }
 
 run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL|SKIP (E2E_SMOKE: … для smoke); код 0 — PASS или SKIP
   # smoke: только e2e/tests/smoke.spec.ts, без контракта quickstart — его гоняет land в worktree тикета
@@ -659,25 +711,51 @@ run_e2e() { # [smoke] печатает отчёт и строку E2E: PASS|FAIL
   if [ "${E2E_SKIP_BROWSER_INSTALL:-0}" != "1" ]; then
     ( cd "$ROOT/e2e" && npx playwright install chromium >/dev/null 2>&1 ) || { echo "  ❌ не удалось поставить Chromium: (cd e2e && npx playwright install chromium). Если Playwright не поддерживает эту ОС, задай E2E_BROWSER_CHANNEL=chrome в .ai/local.env"; echo "$label: FAIL"; return 1; }
   fi
+  # One run per launch recipe: default (.ai/serve.env) gets e2e/tests/*.spec.ts, a named recipe
+  # .ai/serve.d/<app>.env gets e2e/tests/<app>/ plus the shared smoke test; smoke mode runs only
+  # the smoke test, against every recipe whose code exists.
+  local app fail=0
+  for app in $(serve_apps); do
+    if ! serve_app_exists "$app"; then echo "  $app: пропущен (нет рецепта или каталогов приложения)"; continue; fi
+    ( SERVE_APP="$app"; e2e_app "$app" "$only" ) || fail=1
+  done
+  if [ $fail -eq 0 ]; then echo "$label: PASS"; return 0; fi
+  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "$label: FAIL"; return 1
+}
+
+e2e_app() { # app only → runs Playwright for one recipe; code 0 = passed or nothing to run
+  local app="$1" only="$2" started=0 rc out f
+  local -a specs=()
+  if [ "$only" = smoke ]; then specs=(tests/smoke.spec.ts)
+  elif [ "$app" = default ]; then
+    for f in "$ROOT"/e2e/tests/*.spec.ts; do
+      if [ -f "$f" ]; then specs+=("tests/$(basename "$f")"); fi
+    done
+  else
+    if [ -d "$ROOT/e2e/tests/$app" ]; then specs+=("tests/$app/"); fi
+    if [ -f "$ROOT/e2e/tests/smoke.spec.ts" ]; then specs+=(tests/smoke.spec.ts); fi
+  fi
+  if [ ${#specs[@]} -eq 0 ]; then echo "  $app: нет тестов"; return 0; fi
+  echo "  ### app: $app"
   serve_load
   if ! proc_alive "$(app_proc)"; then
-    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ приложение не запустилось"; echo "$label: FAIL"; return 1; }
+    out="$( (cmd_serve start) 2>&1 )" || { echo "$out" | tail -n 20 | sed 's/^/      /'; echo "  ❌ $app: приложение не запустилось"; return 1; }
     started=1
   fi
   set +e
-  out="$(cd "$ROOT/e2e" && BASE_URL="http://127.0.0.1:$(proc_port "$(app_proc)")" APP_PATH="$APP_PATH" \
-         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test ${specs[@]+"${specs[@]}"} 2>&1)"
+  out="$(cd "$ROOT/e2e" && SERVE_APP="$app" BASE_URL="http://127.0.0.1:$(proc_port "$(app_proc)")" APP_PATH="$APP_PATH" \
+         API_URL="http://127.0.0.1:$BACKEND_PORT" TASK_BIN="$ROOT/.ai/bin/task" npx playwright test "${specs[@]}" 2>&1)"
   rc=$?
   set -e
   echo "$out" | tail -n 30 | sed 's/^/      /'
   if [ $started -eq 1 ]; then (cmd_serve stop) >/dev/null 2>&1 || true; fi
-  if [ $rc -eq 0 ]; then echo "$label: PASS"; return 0; fi
-  echo "  артефакты падений: e2e/test-results/ (trace: npx playwright show-trace …)"; echo "$label: FAIL"; return 1
+  [ $rc -eq 0 ] || echo "  ❌ $app: e2e красный"
+  return $rc
 }
 
 code_or_recipe_changed() { # base [head]: файлы кода, рецепт запуска или корни кода, изменённые после base
   git diff --name-only "$1" "${2:-HEAD}" | while IFS= read -r f; do
-    case "$f" in "$SERVE_ENV_REL"|"$CODE_UNITS_REL") echo "$f" ;; esac
+    case "$f" in "$SERVE_ENV_REL"|"$SERVE_D_REL"/*|"$CODE_UNITS_REL") echo "$f" ;; esac
   done
   git diff --name-only "$1" "${2:-HEAD}" | units filter
 }
@@ -1147,10 +1225,12 @@ case "${1:-}" in
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
   waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL, SPEC_REFS
-  serve [stop|status|stop-backend|start-backend|restart-backend]
-                   поднять приложение по .ai/serve.env (посмотреть руками или для проверки)
-  e2e [smoke]      e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart;
-                   smoke — только e2e/tests/smoke.spec.ts (его гоняет land)
+  serve [--app NAME] [stop|status|stop-backend|start-backend|restart-backend]
+                   поднять приложение по .ai/serve.env или .ai/serve.d/NAME.env (без --app: рецепт,
+                   чьи каталоги меняет ветка задачи, иначе .ai/serve.env)
+  e2e [smoke]      e2e-тесты Playwright из e2e/ по каждому рецепту (e2e/tests/*.spec.ts — .ai/serve.env,
+                   e2e/tests/NAME/ — .ai/serve.d/NAME.env) + покрытие сценариев quickstart;
+                   smoke — только e2e/tests/smoke.spec.ts на каждом рецепте (его гоняет land)
   amend-main       T3: поправки spec.md и decisions после approve → main одним коммитом
   drop NN [--force]  освободить тикет без land (удалит его worktree и ветку)
   reopen NN        вернуть в очередь тикет, застрявший in-progress в worktree задачи
