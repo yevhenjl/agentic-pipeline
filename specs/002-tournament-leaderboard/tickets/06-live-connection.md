@@ -4,14 +4,14 @@
 
 **Blocked by:** 04, 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Backoff moved to the shared module in its own refactor commit; order book uses it; all existing tests green.
-- [ ] On close or error: status `reconnecting`, last state visible and dimmed; delays with fixed random follow `min(10000, 500 × 2^attempt) × (0.8 + 0.4 × r)` (cap verified at 10000 × 1.2).
-- [ ] On (re)connect: feed opened and buffered, snapshot fetched and applied, buffered newer messages applied; ▲ / ▼ after a reconnect compare with the last state before the disconnect.
-- [ ] Backoff resets only after the connection stays open 5 s after a snapshot was applied (injected timer); a connection that dies right after each snapshot keeps growing delays; no inactivity watchdog.
-- [ ] Failed or invalid snapshot fetch retried with the same backoff while the socket is open; stale responses of an older attempt are ignored.
-- [ ] Real transport: REST `/api/tournaments/{id}/leaderboard?limit=20` with `X-User-Id`, WS `/api/tournaments/{id}/ws?user_id=…`; dev proxy forwards `/api` (HTTP and WS) to `localhost:8000` with the prefix stripped.
-- [ ] `App` renders the leaderboard for `demo` / `demo-user` next to the order-book demo; App test updated, order-book tests unchanged.
-- [ ] Manual quickstart run with `TOURNAMENT_SEED_DEMO=1`: live, ▲ / ▼ within ~10 s, reconnect after backend restart (reported, not automated).
-- [ ] `.ai/bin/task verify` → `VERIFY: PASS`.
+- [x] Backoff moved to the shared module in its own refactor commit; order book uses it; all existing tests green.
+- [x] On close or error: status `reconnecting`, last state visible and dimmed; delays with fixed random follow `min(10000, 500 × 2^attempt) × (0.8 + 0.4 × r)` (cap verified at 10000 × 1.2).
+- [x] On (re)connect: feed opened and buffered, snapshot fetched and applied, buffered newer messages applied; ▲ / ▼ after a reconnect compare with the last state before the disconnect.
+- [x] Backoff resets only after the connection stays open 5 s after a snapshot was applied (injected timer); a connection that dies right after each snapshot keeps growing delays; no inactivity watchdog.
+- [x] Failed or invalid snapshot fetch retried with the same backoff while the socket is open; stale responses of an older attempt are ignored.
+- [x] Real transport: REST `/api/tournaments/{id}/leaderboard?limit=20` with `X-User-Id`, WS `/api/tournaments/{id}/ws?user_id=…`; dev proxy forwards `/api` (HTTP and WS) to `localhost:8000` with the prefix stripped.
+- [x] `App` renders the leaderboard for `demo` / `demo-user` next to the order-book demo; App test updated, order-book tests unchanged.
+- [x] Manual quickstart run with `TOURNAMENT_SEED_DEMO=1`: live, ▲ / ▼ within ~10 s, reconnect after backend restart (reported, not automated).
+- [x] `.ai/bin/task verify` → `VERIFY: PASS`.
