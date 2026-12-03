@@ -1,4 +1,4 @@
-import { appPath, backend, expect, test } from '../support/app'
+import { apiURL, appPath, backend, expect, test } from '../support/app'
 import type { Page } from '@playwright/test'
 
 const PNL = /^([+-]\d+\.\d{2}|0\.00)%$/
@@ -94,4 +94,27 @@ test('T-003-QS4: recovers after an outage longer than the first retry', async ({
     (e) => !/WebSocket connection to .* failed|Failed to load resource|ECONNREFUSED|ERR_CONNECTION|status of 50\d/i.test(e),
   )
   expect(unexpected).toEqual([])
+})
+
+test('T-003-QS7: first trade on an empty tournament shows the user without reload', async ({ page, consoleErrors }) => {
+  backend.restart({ appEnv: '' }) // backend without TOURNAMENT_SEED_DEMO
+  const lb = view(page)
+  const section = page.getByRole('region', { name: 'Tournament leaderboard' })
+  await page.goto(appPath)
+  await expect(lb.status).toHaveText('live')
+  await expect(section.getByText('No participants yet')).toBeVisible()
+  await expect(section.getByText('You have not traded in this tournament yet')).toBeVisible()
+
+  const response = await page.request.post(`${apiURL}/tournaments/demo/trades`, {
+    headers: { 'X-User-Id': 'demo-user', 'Idempotency-Key': `qs7-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+    data: { user_id: 'demo-user', symbol: 'BTCUSDT', side: 'buy', qty: '0.05' },
+  })
+  expect(response.status()).toBe(201)
+
+  await expect(lb.currentRows).toHaveCount(1, { timeout: 2_000 })
+  await expect(lb.currentRows.first()).toContainText('demo-user')
+  await expect(lb.currentRows.first().locator('td').first()).toHaveText('1')
+  await expect(section.getByText('No participants yet')).toHaveCount(0)
+  await expect(section.getByText('You have not traded in this tournament yet')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
 })
