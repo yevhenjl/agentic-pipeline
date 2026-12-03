@@ -65,7 +65,9 @@ cd ../trading-lab-T-001 && claude
 
 `/clear` после этапов 1, 2 и 4, если `/context` показывает больше половины. Состояние живёт в файлах и коммитах, поэтому после `/clear` ничего не теряется.
 
-Git-хуки репозитория лежат в `.githooks/` (`commit-msg` гоняет lint, tsc и ruff по staged-коду). Это локальная настройка клона: `.ai/bin/task start` включает её сам, в свежем клоне можно сразу `git config core.hooksPath .githooks`.
+Git-хуки репозитория лежат в `.githooks/` (`commit-msg` гоняет lint, tsc и ruff по staged-коду и не пропускает правки в чужих skills вне коммита `chore(workflow): upgrade …`). Это локальная настройка клона: `.ai/bin/task start` включает её сам, в свежем клоне можно сразу `git config core.hooksPath .githooks`.
+
+Чужие skills (spec-kit и mattpocock/skills) обновляются только скриптом. Версии лежат в `.ai/workflow.yaml` (`spec_engine.ref`, `skills.ref`, `skills.cli`, `skills.installed`). Поменяй версию, на `main` запусти `.ai/bin/upgrade`, просмотри diff, прогони конвейер и закоммить `chore(workflow): upgrade …`; в открытых worktree — `git merge main` и новая сессия. `.ai/bin/upgrade --check` ничего не меняет: проверяет, что чужие skills не правили и что обёртки `/task-*` ссылаются только на установленные skills.
 
 Полезное в терминале: `.ai/bin/task status` (статусы всех задач), `.ai/bin/task verify`, `.ai/bin/task force-status <статус>` (ручной обход ворот, с коммитом; отмечай в журнале).
 

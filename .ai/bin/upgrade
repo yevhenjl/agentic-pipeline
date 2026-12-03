@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# upgrade: переустановить чужие skills (spec-kit и mattpocock/skills) по версиям
+# из .ai/workflow.yaml и показать diff на просмотр. Ничего не коммитит.
+#
+#   .ai/bin/upgrade --check   только проверки: дрейф чужих skills, обёртки, ничего не меняет
+#   .ai/bin/upgrade           переустановка + проверки
+#
+# Как обновить версию: поменяй spec_engine.ref / skills.ref / skills.cli в
+# .ai/workflow.yaml, запусти .ai/bin/upgrade, просмотри diff, прогони сквозную
+# проверку и закоммить: chore(workflow): upgrade <что> to <версия>.
+# Только такой коммит commit-msg пропустит с правками в чужих skills.
+# Запускать из основной папки на ветке main. Совместим с bash 3.2.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
+WF=".ai/workflow.yaml"
+CHECK_ONLY=0; [ "${1:-}" = "--check" ] && CHECK_ONLY=1
+
+die() { echo "⛔ upgrade: $*" >&2; exit 1; }
+ok()  { echo "✅ $*"; }
+yaml_in() { # section key → значение строки "  key: value" внутри секции, без комментария
+  awk -v s="$1:" -v k="$2:" '
+    $0 ~ "^[^ #]" { in_s = ($1 == s) }
+    in_s && $1 == k { sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t]+#.*$/, ""); print; exit }' "$WF"
+}
+
+SK_REF="$(yaml_in spec_engine ref)"
+SKILLS_SRC="$(yaml_in skills source)"
+SKILLS_REF="$(yaml_in skills ref)"
+SKILLS_CLI="$(yaml_in skills cli)"
+SKILLS_LIST="$(yaml_in skills installed | tr -d '[],')"
+[ -n "$SK_REF" ] && [ -n "$SKILLS_REF" ] && [ -n "$SKILLS_CLI" ] && [ -n "$SKILLS_LIST" ] \
+  || die "в $WF нет spec_engine.ref, skills.ref, skills.cli или skills.installed"
+SPECIFY=(uvx --from "git+https://github.com/github/spec-kit.git@$SK_REF" specify)
+
+vendored_paths() { # чужие файлы: skills из skills-lock.json, speckit-*, управляемые файлы .specify
+  python3 -c 'import json; print("\n".join(".claude/skills/" + k for k in json.load(open("skills-lock.json"))["skills"]))'
+  ls -d .claude/skills/speckit-* 2>/dev/null
+  echo .specify/scripts; echo .specify/templates; echo .specify/integrations
+}
+
+check_wrappers() { # всё, на что ссылаются наши обёртки, существует
+  local bad=0 name
+  for name in $SKILLS_LIST; do
+    [ -f ".claude/skills/$name/SKILL.md" ] || { echo "  ❌ нет .claude/skills/$name (skills.installed)"; bad=1; }
+  done
+  for name in $(grep -ho 'inject [a-z][a-z-]*' .ai/bin/task .claude/skills/task-*/SKILL.md | awk '{print $2}' | sort -u); do
+    [ -f ".claude/skills/$name/SKILL.md" ] || { echo "  ❌ нет .claude/skills/$name (inject в обёртках)"; bad=1; }
+  done
+  for name in $(grep -ho '`[a-z][a-z-]*` skill' .claude/skills/task-*/SKILL.md | tr -d '`' | awk '{print $1}' | sort -u); do
+    [ -f ".claude/skills/$name/SKILL.md" ] || { echo "  ❌ нет .claude/skills/$name (вызов из обёрток)"; bad=1; }
+  done
+  [ "$bad" -eq 0 ] && ok "обёртки /task-* ссылаются только на установленные skills"
+  return "$bad"
+}
+
+[ "$(git branch --show-current)" = "main" ] || die "запускай из основной папки на ветке main"
+echo "spec-kit $SK_REF · $SKILLS_SRC $SKILLS_REF · $SKILLS_CLI"
+echo "skills: $SKILLS_LIST"
+
+# 1. Дрейф: незакоммиченные правки в чужих файлах и правки после установки spec-kit
+drift="$(git status --porcelain -- $(vendored_paths))"
+[ -z "$drift" ] || { echo "$drift"; die "незакоммиченные правки в чужих skills — верни их (git checkout -- …) или вынеси в обёртки"; }
+ok "в чужих skills нет незакоммиченных правок"
+status_out="$("${SPECIFY[@]}" integration status 2>&1)" || { echo "$status_out"; die "specify integration status упал"; }
+if ! echo "$status_out" | grep -q 'Integration status: OK' \
+   || echo "$status_out" | grep -qE '^(Modified|Missing) managed files: [1-9]'; then
+  echo "$status_out"; die "spec-kit видит изменённые или пропавшие файлы — разберись до обновления"
+fi
+ok "spec-kit: управляемые файлы совпадают с манифестом"
+
+if [ "$CHECK_ONLY" -eq 1 ]; then check_wrappers; exit $?; fi
+
+others="$(git status --porcelain | grep -v " $WF\$" || true)"
+[ -z "$others" ] || { echo "$others"; die "в main есть незакоммиченные изменения кроме $WF"; }
+
+# 2. Переустановка
+echo "==> spec-kit $SK_REF: specify integration upgrade claude"
+"${SPECIFY[@]}" integration upgrade claude
+echo "==> $SKILLS_SRC $SKILLS_REF"
+# shellcheck disable=SC2086
+npx -y "$SKILLS_CLI" add "https://github.com/$SKILLS_SRC/tree/$SKILLS_REF" -s $SKILLS_LIST -a claude-code -y --copy
+
+# 3. Проверки и итог
+check_wrappers || die "обёртки ссылаются на skills, которых нет: поправь .ai/bin/task или skills.installed"
+bash -n .ai/bin/task || die ".ai/bin/task не проходит bash -n"
+echo
+git status --short
+echo
+cat <<EOF
+Дальше:
+  1. Просмотри diff:  git diff -- .claude/skills .specify skills-lock.json
+     Новые зависимые skills (в тексте SKILL.md ссылки на другие skills) добавь в skills.installed и запусти снова.
+  2. Сквозная проверка конвейера на T1/T2/T3 (скрипт), затем живая задача.
+  3. git add -A && git commit -m "chore(workflow): upgrade spec-kit $SK_REF, $SKILLS_SRC $SKILLS_REF"
+  4. В открытых worktree: git merge main и новая сессия claude.
+EOF

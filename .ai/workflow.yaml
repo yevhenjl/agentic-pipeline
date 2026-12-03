@@ -11,13 +11,14 @@ ports:
 
 spec_engine:
   kind: spec-kit
-  ref: v1.4.7
+  ref: v1.4.7                        # .ai/bin/upgrade: specify integration upgrade claude
   invoke: "/speckit-{command}"
   model_invocation: false            # init с --no-model-invocation
 
 skills:
   source: mattpocock/skills
   ref: v1.3.2                        # точные коммиты в skills-lock.json
+  cli: skills@1.10.0                 # установщик; .ai/bin/upgrade берёт версии отсюда
   installed: [grilling, grill-with-docs, domain-modeling, code-review, to-tickets, retro, writing-for-agents, setup-matt-pocock-skills]
 
 commands: "/grill-with-docs, /task-specify, /task-approve, /task-plan, /task-implement, /task-review, /task-retro, /task-done; движок .ai/bin/task"
