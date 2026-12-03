@@ -140,7 +140,7 @@ function handleMessage(state: SyncState, raw: string, now: number): SyncResult {
   }
   const message = parsed.message
   if (message.type === 'snapshot') {
-    return { state: seen, commands: [log('snapshot on the delta stream ignored', { seq: message.seq })] }
+    return { state: seen, commands: [log('snapshot on the delta feed ignored', { seq: message.seq })] }
   }
   if (seen.book !== null && seen.lastSeq !== null) {
     return applyLiveDelta(seen, seen.book, seen.lastSeq, message, now)

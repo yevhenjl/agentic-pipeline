@@ -307,7 +307,7 @@ describe('mock feed: pause and kill (D18)', () => {
     expect(snapshot?.seq).toBe(1000 + 10)
   })
 
-  it('kill closes the connection exactly once and stops the stream', async () => {
+  it('kill closes the connection exactly once and stops the feed', async () => {
     const p = probe()
     p.feed.connect()
     await vi.advanceTimersByTimeAsync(300)

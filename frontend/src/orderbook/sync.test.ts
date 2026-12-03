@@ -234,7 +234,7 @@ describe('invalid, unknown and crossed input (D3, D5, D10)', () => {
     expect(fetches(run.commands).at(-1)).toEqual({ type: 'fetchSnapshot', epoch: 2, delayMs: 0 })
   })
 
-  it('ignores and logs a snapshot message on the delta stream', () => {
+  it('ignores and logs a snapshot message on the delta feed', () => {
     const before = liveState()
     const run = feed(before, [msg(snapshotRaw(500))])
     expect(run.state.book).toBe(before.book)

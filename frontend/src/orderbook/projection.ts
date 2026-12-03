@@ -17,7 +17,7 @@ export const GROUPING_STEPS: readonly GroupingStep[] = [
 
 export const DEFAULT_STEP: bigint = UNIT / 2n
 
-export interface ProjectedRow {
+export interface ProjectedLevel {
   /** Grouped price as a plain scaled-integer string; stable React key. */
   key: string
   price: string
@@ -29,9 +29,9 @@ export interface ProjectedRow {
 
 export interface Projection {
   /** Display order: furthest ask first, best ask last (D15b). */
-  asks: ProjectedRow[]
+  asks: ProjectedLevel[]
   /** Display order: best bid first. */
-  bids: ProjectedRow[]
+  bids: ProjectedLevel[]
   spread: string | null
   spreadPercent: string | null
   mid: string | null
@@ -52,7 +52,7 @@ function stepDecimals(step: bigint): number {
   return SCALE
 }
 
-/** Groups levels (given best first) into step buckets, takes the top rows and accumulates Total. */
+/** Groups levels (given best first) into step buckets, takes the top levels and accumulates Total. */
 function groupSide(levels: readonly PriceLevel[], step: bigint, round: (price: bigint, step: bigint) => bigint): GroupedLevel[] {
   const grouped: GroupedLevel[] = []
   for (const level of levels) {
@@ -68,20 +68,20 @@ function groupSide(levels: readonly PriceLevel[], step: bigint, round: (price: b
     grouped.push({ price, size: level.size, total: 0n })
   }
   let total = 0n
-  for (const row of grouped) {
-    total += row.size
-    row.total = total
+  for (const level of grouped) {
+    total += level.size
+    level.total = total
   }
   return grouped
 }
 
-function toRows(grouped: readonly GroupedLevel[], barMaxTotal: bigint, decimals: number): ProjectedRow[] {
-  return grouped.map((row) => ({
-    key: row.price.toString(),
-    price: formatFixed(row.price, SCALE, decimals, true),
-    size: formatFixed(row.size, SCALE, 4, false),
-    total: formatFixed(row.total, SCALE, 4, false),
-    barPercent: barMaxTotal === 0n ? 0 : Number((row.total * 10_000n) / barMaxTotal) / 100,
+function toLevels(grouped: readonly GroupedLevel[], barMaxTotal: bigint, decimals: number): ProjectedLevel[] {
+  return grouped.map((level) => ({
+    key: level.price.toString(),
+    price: formatFixed(level.price, SCALE, decimals, true),
+    size: formatFixed(level.size, SCALE, 4, false),
+    total: formatFixed(level.total, SCALE, 4, false),
+    barPercent: barMaxTotal === 0n ? 0 : Number((level.total * 10_000n) / barMaxTotal) / 100,
   }))
 }
 
@@ -113,8 +113,8 @@ export function project(book: Book, step: bigint): Projection {
   const asks = groupSide(sortedAsks(book), step, ceilToStep)
   const barMaxTotal = [bids.at(-1)?.total ?? 0n, asks.at(-1)?.total ?? 0n].reduce((a, b) => (a > b ? a : b))
   return {
-    asks: toRows(asks, barMaxTotal, decimals).reverse(),
-    bids: toRows(bids, barMaxTotal, decimals),
+    asks: toLevels(asks, barMaxTotal, decimals).reverse(),
+    bids: toLevels(bids, barMaxTotal, decimals),
     ...projectSpread(book, decimals),
   }
 }

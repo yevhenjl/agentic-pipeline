@@ -16,7 +16,7 @@ export const realScheduler: Scheduler = {
 }
 
 export interface FeedHandlers {
-  /** The connection is open; the delta stream starts. */
+  /** The connection is open; the delta feed starts. */
   onOpen(): void
   /** One raw message, as a socket delivers it. */
   onMessage(raw: string): void
@@ -24,7 +24,7 @@ export interface FeedHandlers {
   onClose(): void
 }
 
-/** Mimics a WebSocket delta stream plus a REST snapshot endpoint (D2). */
+/** Mimics a WebSocket delta feed plus a REST snapshot endpoint (D2). */
 export interface FeedTransport {
   /** Starts opening a connection; `onOpen` fires when it is ready. */
   connect(): void

@@ -1,15 +1,15 @@
-import { GROUPING_STEPS, type ProjectedRow } from './projection'
+import { GROUPING_STEPS, type ProjectedLevel } from './projection'
 import { useOrderBook, type OrderBookView, type UseOrderBookOptions } from './useOrderBook'
 import './OrderBook.css'
 
 interface SideTableProps {
   label: 'Asks' | 'Bids'
-  rows: readonly ProjectedRow[]
+  levels: readonly ProjectedLevel[]
   className: string
   placeholder: string
 }
 
-function SideTable({ label, rows, className, placeholder }: SideTableProps) {
+function SideTable({ label, levels, className, placeholder }: SideTableProps) {
   return (
     <table aria-label={label} className={`ob-table ${className}`}>
       <thead>
@@ -20,18 +20,18 @@ function SideTable({ label, rows, className, placeholder }: SideTableProps) {
         </tr>
       </thead>
       <tbody>
-        {rows.length === 0 ? (
+        {levels.length === 0 ? (
           <tr>
             <td colSpan={3} className="ob-placeholder">
               {placeholder}
             </td>
           </tr>
         ) : (
-          rows.map((row) => (
-            <tr key={row.key} style={{ backgroundSize: `${row.barPercent}% 100%` }}>
-              <td>{row.price}</td>
-              <td>{row.size}</td>
-              <td>{row.total}</td>
+          levels.map((level) => (
+            <tr key={level.key} style={{ backgroundSize: `${level.barPercent}% 100%` }}>
+              <td>{level.price}</td>
+              <td>{level.size}</td>
+              <td>{level.total}</td>
             </tr>
           ))
         )}
@@ -75,12 +75,12 @@ export function OrderBookPanel({ view, onStepChange }: OrderBookPanelProps) {
           </select>
         </label>
       </div>
-      <SideTable label="Asks" rows={view.asks} className="ob-asks" placeholder="No asks" />
+      <SideTable label="Asks" levels={view.asks} className="ob-asks" placeholder="No asks" />
       <div className="ob-mid">
         <span>Spread {spread}</span>
         <span>Mid {view.mid ?? '—'}</span>
       </div>
-      <SideTable label="Bids" rows={view.bids} className="ob-bids" placeholder="No bids" />
+      <SideTable label="Bids" levels={view.bids} className="ob-bids" placeholder="No bids" />
     </section>
   )
 }

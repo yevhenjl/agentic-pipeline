@@ -218,7 +218,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
     timers.push(handle)
   }
 
-  function startStreaming(id: number): void {
+  function startDeltaFeed(id: number): void {
     const emit = (): void => {
       const raw = nextDelta() // seq advances even while paused: those messages are lost
       if (!paused) {
@@ -252,7 +252,7 @@ export function createMockFeed(options: MockFeedOptions): MockFeed {
         for (const handler of [...handlers]) {
           handler.onOpen()
         }
-        startStreaming(id)
+        startDeltaFeed(id)
       })
     },
     close() {
