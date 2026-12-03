@@ -235,6 +235,149 @@ prepare_worktree() { # зависимости, которых нет в git: б�
 
 grill_docs() { echo "$DEC" GLOSSARY.md docs/adr; }
 
+# ---------- Spec refs: контекст тикета ----------
+# /task-plan пишет в каждый тикет строку
+#   **Spec refs:** FR-012, FR-001..FR-011, D7, US3, R4, A2, T8, ADR-0001, T-003-QS2, contracts/ws.md, data-model.md#Participant
+# (FR/SC/… — пункт spec.md, D/A — пункт decisions, US — user story, R — раздел research.md,
+#  T — строка STRIDE в threat-model.md, путь — файл целиком, путь#Заголовок — его раздел)
+# task brief печатает implementer только эти фрагменты плюс разделы, нужные любому тикету;
+# task waves и pre implement проверяют, что ссылки разрешаются и каждый FR спеки есть в каком-то тикете.
+
+ticket_refs_line() { sed -n 's/^\*\*Spec refs:\*\*[[:space:]]*//p' "$1" | head -1; }
+has_refs_line() { grep -q '^\*\*Spec refs:\*\*' "$1"; }
+
+ticket_refs() { # file → по ссылке на строку, диапазоны раскрыты
+  local t a b p w i
+  # делим только по запятым: в "data-model.md#Feed connection" пробел — часть заголовка
+  ticket_refs_line "$1" | sed -E 's/[[:space:]]*(–|—|\.\.)[[:space:]]*/../g' | tr ',;' '\n\n' \
+    | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/`//g' | { grep -v '^$' || true; } | while IFS= read -r t; do
+    if [[ "$t" =~ ^(.*[^0-9])([0-9]+)\.\.(.*[^0-9])?([0-9]+)$ ]]; then
+      p="${BASH_REMATCH[1]}"; a="${BASH_REMATCH[2]}"; b="${BASH_REMATCH[4]}"; w=${#a}
+      for ((i=10#$a; i<=10#$b; i++)); do printf '%s%0*d\n' "$p" "$w" "$i"; done
+    else
+      echo "$t"
+    fi
+  done
+}
+
+md_item() { # file id: пункт списка "- **ID…" со строками продолжения (отступ)
+  [ -f "$1" ] || return 0
+  awk -v id="$2" '
+    f && /^[[:space:]]+[^[:space:]]/ { print; next }
+    f { exit }
+    index($0, "- **" id) == 1 {
+      c = substr($0, length("- **" id) + 1, 1)
+      if (c == "." || c == ":" || c == "*" || c == " ") { print; f = 1 }
+    }' "$1"
+}
+
+md_section() { # file regex [literal]: раздел от заголовка до следующего того же или более высокого уровня
+  [ -f "$1" ] || return 0
+  awk -v re="$2" -v lit="${3:-}" '
+    /^```/ { fence = !fence }
+    !fence && /^#+[[:space:]]/ {
+      lvl = match($0, /[^#]/) - 1
+      if (f && lvl <= L) exit
+      if (!f) {
+        text = $0; sub(/^#+[[:space:]]+/, "", text)
+        if ((lit != "" && index(text, lit) == 1) || (lit == "" && $0 ~ re)) { f = 1; L = lvl }
+      }
+    }
+    f { print }' "$1"
+}
+
+ref_file() { # путь из ссылки: относительно FEATURE_DIR, иначе от корня репо
+  local fd; fd="$(feature_dir)"
+  if [ -f "$fd/$1" ]; then echo "$fd/$1"; elif [ -f "$1" ]; then echo "$1"; fi
+}
+
+ref_excerpt() { # ref → печатает "SRC<TAB>источник" и фрагмент; код 1, если не разрешается
+  local r="$1" fd n f out="" src="" path head
+  fd="$(feature_dir)"
+  case "$r" in
+    "$ID"-QS[0-9]*)
+      src="$(quickstart_file)"; out="$(md_section "$src" "^#+[[:space:]]+$r([^0-9]|\$)")" ;;
+    ADR-[0-9]*|ADR[0-9]*)
+      n="$(echo "$r" | tr -dc '0-9')"; f="$(ls docs/adr/"$(printf '%04d' "$((10#$n))")"-*.md 2>/dev/null | head -1 || true)"
+      if [ -n "$f" ]; then src="$f"; out="$(cat "$f")"; fi ;;
+    US[0-9]*)
+      src="$fd/spec.md"; out="$(md_section "$src" "^#+[[:space:]]+User Story ${r#US}([^0-9]|\$)")" ;;
+    *.md|*.md\#*)
+      path="${r%%#*}"; head=""; case "$r" in *\#*) head="${r#*#}" ;; esac
+      src="$(ref_file "$path")"
+      if [ -n "$src" ]; then
+        if [ -n "$head" ]; then out="$(md_section "$src" "" "$head")"
+        else case "$(basename "$src")" in
+          plan.md) out="(read in full — see PLAN below)" ;;
+          spec.md) out="(the whole spec is referenced — read SPEC in full)" ;;
+          *) out="$(cat "$src")" ;;
+        esac; fi
+      fi ;;
+    *)
+      if [[ "$r" =~ ^D-?([0-9]+)$ ]]; then src="$DEC"; out="$(md_item "$DEC" "D$((10#${BASH_REMATCH[1]}))")"
+      elif [[ "$r" =~ ^A([0-9]+)$ ]]; then src="$DEC"; out="$(md_item "$DEC" "$r")"
+      elif [[ "$r" =~ ^R([0-9]+)$ ]]; then src="$fd/research.md"; out="$(md_section "$src" "^#+[[:space:]]+$r[.:[:space:]]")"
+      elif [[ "$r" =~ ^T([0-9]+)$ ]] && [ -f "$fd/threat-model.md" ]; then # строка таблицы STRIDE
+        src="$fd/threat-model.md"; out="$(grep -E "^\|[[:space:]]*$r[[:space:]]*\|" "$src" | head -1 || true)"
+        [ -z "$out" ] || out="$(grep -m1 -E '^\|[[:space:]]*#[[:space:]]*\|' "$src" || true)"$'\n'"$out"
+      elif [[ "$r" =~ ^[A-Z]+-[0-9]+$ ]]; then src="$fd/spec.md"; out="$(md_item "$src" "$r")"
+      fi ;;
+  esac
+  [ -n "$out" ] || return 1
+  printf 'SRC\t%s\n%s\n' "$src" "$out"
+}
+
+spec_fr_ids() { md_ids "$(feature_dir)/spec.md" FR; }
+md_ids() { [ -f "$1" ] && grep -oE "^- \*\*$2-[0-9]+" "$1" | sed 's/^- \*\*//' || true; }
+
+spec_refs_gaps() { # печатает пробелы по строке; пусто — всё в порядке
+  local f n r covered=" " fr
+  for f in $(ticket_files); do
+    n="$(ticket_num "$f")"
+    if ! has_refs_line "$f" || [ -z "$(ticket_refs "$f")" ]; then echo "  тикет $n: нет строки **Spec refs:**"; continue; fi
+    while IFS= read -r r; do
+      covered="$covered$r "
+      ref_excerpt "$r" >/dev/null || echo "  тикет $n: ссылка '$r' никуда не ведёт"
+    done < <(ticket_refs "$f")
+  done
+  for fr in $(spec_fr_ids); do in_set "$fr" "$covered" || echo "  $fr: нет ни в одном тикете"; done
+}
+
+spec_refs_report() { # код 1 при пробелах
+  local g; g="$(spec_refs_gaps)"
+  if [ -z "$g" ]; then echo "SPEC_REFS: ok"; return 0; fi
+  echo "SPEC_REFS: gaps"; echo "$g"; return 1
+}
+
+print_ticket_context() { # file: тикет, фрагменты по ссылкам, общие разделы, полные документы
+  local f="$1" fd r ex src miss="" d
+  fd="$(feature_dir)"
+  echo; echo "## Ticket ($f)"; echo; cat "$f"
+  echo; echo "## Spec refs — the parts of the spec, decisions and contracts this ticket needs"
+  if ! has_refs_line "$f"; then
+    echo; echo "⚠️ The ticket has no **Spec refs:** line: read SPEC, DECISIONS_FILE and the contracts in full."
+  fi
+  while IFS= read -r r; do
+    if ex="$(ref_excerpt "$r")"; then
+      src="$(echo "$ex" | sed -n '1s/^SRC	//p')"
+      echo; echo "### $r — $src"; echo "$ex" | sed '1d'
+    else miss="$miss '$r'"; fi
+  done < <(ticket_refs "$f")
+  [ -z "$miss" ] || { echo; echo "⚠️ Unresolved refs:$miss — look them up in the full documents and say so in your report."; }
+  echo; echo "## Every ticket must respect"
+  for r in "^###[[:space:]]+Edge Cases" "^###[[:space:]]+Key Entities" "^##[[:space:]]+Assumptions" "^#+[[:space:]]+.*[Nn]on-[Ff]unctional"; do
+    ex="$(md_section "$fd/spec.md" "$r")"; [ -z "$ex" ] || { echo; echo "<!-- spec.md -->"; echo "$ex"; }
+  done
+  ex="$(md_section "$DEC" "^##[[:space:]]+Non-functional")"; [ -z "$ex" ] || { echo; echo "<!-- $DEC -->"; echo "$ex"; }
+  echo; echo "## Plan"; echo; echo "PLAN: $fd/plan.md — read it in full before you start (test seams, structure, Scaling notes)."
+  echo; echo "## Full documents — open one only when the excerpts above are not enough;"
+  echo "list each one you opened in your report under \"Full documents opened\", with the reason"
+  for d in "$fd/spec.md" "$DEC" "$fd"/data-model.md "$fd"/research.md "$fd"/quickstart.md "$fd"/threat-model.md "$fd"/contracts/*.md GLOSSARY.md docs/adr/*.md; do
+    [ -f "$d" ] && echo "- $d"
+  done
+  true
+}
+
 # ---------- verify ----------
 
 run_check() { # name dir cmd...
@@ -505,6 +648,10 @@ cmd_pre() {
         local fd; fd="$(feature_dir)"
         if [ "$mode" = "tickets" ]; then
           [ -n "$(ticket_files)" ] || die "нет тикетов в $(tickets_dir) — сначала /task-plan"
+          if ! spec_refs_report; then
+            [ "$STATUS" = "in-progress" ] || die "в тикетах пробелы Spec refs (выше) — допиши строки **Spec refs:** (/task-plan, шаг 2) и проверь .ai/bin/task waves"
+            echo "⚠️ задача уже in-progress: пробелы Spec refs не блокируют, но brief тикетов без ссылок будет неполным"
+          fi
         else
           [ -f "$fd/tasks.md" ] || die "нет $fd/tasks.md — сначала /task-plan"
         fi
@@ -583,6 +730,7 @@ cmd_brief() { # для implementer: что строить сейчас; ниче
       echo "FINISH: commit everything → .ai/bin/task sync → .ai/bin/task verify → report"
       echo "COMMITS_SO_FAR:"; git log --oneline "$(task_branch)..HEAD" | sed 's/^/  /'
     fi
+    print_ticket_context "$(ticket_by_num "$n")"
   fi
   if [ "$mode" = "tasks" ]; then
     echo; echo "## spec-kit instructions (BREAKDOWN = tasks)"
@@ -842,7 +990,7 @@ case "${1:-}" in
   release) cmd_release ;;
   reopen)  shift; cmd_reopen "$@" ;;
   amend-main) cmd_amend_main ;;
-  waves)   load; tickets_report ;;
+  waves)   load; tickets_report; [ "$(breakdown)" != "tickets" ] || spec_refs_report || true ;;
   serve)   shift; cmd_serve "$@" ;;
   e2e)     shift; run_e2e "$@" ;;
   verify)  verify; [ $VERIFY_OK -eq 1 ] ;;
@@ -861,7 +1009,7 @@ case "${1:-}" in
   verify           тесты и линтеры
   cleanup T-NNN    удалить worktree и ветку после merge (из main)
   force-status S   ручной обход ворот: поставить статус S с коммитом (из worktree)
-  waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL
+  waves            тикеты задачи: состояние, фронтир, волны графа, MAX_PARALLEL, SPEC_REFS
   serve [stop|status|stop-backend|start-backend|restart-backend]
                    поднять приложение по .ai/serve.env (посмотреть руками или для проверки)
   e2e [smoke]      e2e-тесты Playwright из e2e/ на поднятом приложении + покрытие сценариев quickstart;
