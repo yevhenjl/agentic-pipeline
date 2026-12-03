@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Equity and PnL % per FR-017; worked example: cash 5150 + 0.05 BTC at 97970 → `"0.49"`.
 - [ ] PnL formatting: 2 decimals half-up (tested at `x.xx5`, positive and negative), `"-0.00"` → `"0.00"`.
