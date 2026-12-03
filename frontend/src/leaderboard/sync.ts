@@ -147,10 +147,9 @@ function handleSnapshot(state: SyncState, epoch: number, raw: string, random: ()
 }
 
 function handleClosed(state: SyncState, random: () => number): SyncResult {
-  if (state.status === 'reconnecting') {
-    return { state, commands: [] }
-  }
-  // The epoch moves on so that snapshot responses and stable timers of this connection are dropped.
+  // Also while already reconnecting: then the attempt failed before opening, and the next one is due.
+  // The transport reports one `closed` per socket, so this is never a duplicate. The epoch moves on
+  // so that snapshot responses and stable timers of the previous connection are dropped.
   return {
     state: { ...state, status: 'reconnecting', buffer: [], epoch: state.epoch + 1, attempt: state.attempt + 1 },
     commands: [{ type: 'reconnect', delayMs: backoffDelay(state.attempt, random) }],
