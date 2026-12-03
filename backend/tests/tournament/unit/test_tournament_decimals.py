@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from tournament.domain.decimals import format_decimal
+from tournament.domain.decimals import format_decimal, format_pnl
 
 
 @pytest.mark.parametrize(
@@ -20,3 +20,27 @@ from tournament.domain.decimals import format_decimal
 )
 def test_format_decimal_is_plain_without_trailing_zeros(value: Decimal, text: str) -> None:
     assert format_decimal(value) == text
+
+
+@pytest.mark.parametrize(
+    ("exact", "text"),
+    [
+        ("0.485", "0.49"),
+        ("0.005", "0.01"),
+        ("0.004999", "0.00"),
+        ("1.005", "1.01"),
+        ("1.004999", "1.00"),
+        ("-0.005", "-0.01"),
+        ("-1.005", "-1.01"),
+        ("-1.004999", "-1.00"),
+        ("-0.004", "0.00"),
+        ("-0.0049", "0.00"),
+        ("0", "0.00"),
+        ("-0.0", "0.00"),
+        ("12.3", "12.30"),
+        ("-0.50", "-0.50"),
+        ("2", "2.00"),
+    ],
+)
+def test_format_pnl_is_two_decimals_half_up_without_negative_zero(exact: str, text: str) -> None:
+    assert format_pnl(Decimal(exact)) == text

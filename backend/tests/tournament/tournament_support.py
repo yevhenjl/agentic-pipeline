@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from tournament.config import PRICE_TICK_S
 from tournament.domain.ranking import LeaderboardBook
 
 
@@ -27,17 +28,30 @@ class FakePrices:
 
 
 class StepSleep:
-    """Injected sleep: lets `budget` periods pass at once, then blocks until cancelled."""
+    """Injected sleep: lets a budget of periods pass at once per task, then blocks until cancelled.
 
-    def __init__(self, budget: int) -> None:
+    `budget` is for the 100 ms price task (`calls`), `leaderboard_budget` for every other period,
+    i.e. the 500 ms leaderboard task (`leaderboard_calls`).
+    """
+
+    def __init__(self, budget: int, leaderboard_budget: int = 0) -> None:
         self.budget = budget
+        self.leaderboard_budget = leaderboard_budget
         self.calls = 0
+        self.leaderboard_calls = 0
+        self.periods: list[float] = []
         self.cancelled = False
 
     async def __call__(self, period: float) -> None:
-        self.calls += 1
+        self.periods.append(period)
+        if period == PRICE_TICK_S:
+            self.calls += 1
+            allowed = self.calls <= self.budget
+        else:
+            self.leaderboard_calls += 1
+            allowed = self.leaderboard_calls <= self.leaderboard_budget
         try:
-            if self.calls <= self.budget:
+            if allowed:
                 await asyncio.sleep(0)
             else:
                 await asyncio.Event().wait()

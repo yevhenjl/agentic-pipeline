@@ -21,11 +21,12 @@ def make_env(clock: Any) -> Callable[..., TournamentEnv]:
         capacity: int = 100,
         refill: float = 100.0,
         sleep_budget: int = 0,
+        leaderboard_budget: int = 0,
         auth: Callable[[str | None], str] = authenticate,
     ) -> TournamentEnv:
         books = {"demo": LeaderboardBook("demo")}
         prices = FakePrices()
-        sleep = StepSleep(sleep_budget)
+        sleep = StepSleep(sleep_budget, leaderboard_budget)
         ids = itertools.count(1)
         app = create_app(
             books=books,
