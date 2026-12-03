@@ -12,7 +12,10 @@ type Props = {
 
 const COLUMNS = ['Symbol', 'Condition', 'Level', 'Note', 'Status', 'Created', 'Triggered price', 'Triggered at']
 
-/** The alert table (FR-045). Every user-provided string is a React text child, never markup (FR-047). */
+/**
+ * The alert table (FR-045). On a narrow window globals.css stacks each row into a card, labelling every cell with its
+ * `data-label`, so nothing scrolls sideways. Every user-provided string is a React text child, never markup (FR-047).
+ */
 export function AlertList({ alerts, now, zone, stale = false, onCancel }: Props) {
   return (
     <>
@@ -29,11 +32,11 @@ export function AlertList({ alerts, now, zone, stale = false, onCancel }: Props)
         <tbody>
           {alerts.map((alert) => (
             <tr key={alert.id} data-alert-id={alert.id}>
-              <td>{alert.symbol}</td>
-              <td>{alert.condition === 'crossing_up' ? '↑' : '↓'}</td>
-              <td>{alert.level}</td>
-              <td>{alert.note}</td>
-              <td>
+              <td data-label="Symbol">{alert.symbol}</td>
+              <td data-label="Condition">{alert.condition === 'crossing_up' ? '↑' : '↓'}</td>
+              <td data-label="Level">{alert.level}</td>
+              <td data-label="Note">{alert.note}</td>
+              <td data-label="Status">
                 {alert.status}
                 {alert.status === 'active' ? (
                   <>
@@ -49,9 +52,11 @@ export function AlertList({ alerts, now, zone, stale = false, onCancel }: Props)
                   </>
                 ) : null}
               </td>
-              <td>{formatTime(alert.createdAt, now, zone)}</td>
-              <td>{alert.triggeredPrice}</td>
-              <td>{alert.triggeredAt !== null ? formatTime(alert.triggeredAt, now, zone) : null}</td>
+              <td data-label="Created">{formatTime(alert.createdAt, now, zone)}</td>
+              <td data-label="Triggered price">{alert.triggeredPrice}</td>
+              <td data-label="Triggered at">
+                {alert.triggeredAt !== null ? formatTime(alert.triggeredAt, now, zone) : null}
+              </td>
             </tr>
           ))}
         </tbody>
