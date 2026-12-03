@@ -1,7 +1,7 @@
 # T-004: Ценовые алерты (fullstack на TypeScript)
 
 Tier: T3
-Status: grilling
+Status: spec
 Spec:
 Branch: T-004-price-alerts
 Breakdown: tickets
