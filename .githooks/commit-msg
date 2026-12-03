@@ -6,11 +6,26 @@ set -uo pipefail
 
 subject="$(head -n1 "$1")"
 case "$subject" in
-  test\(*|Merge*|merge\(*|fixup!*|squash!*) exit 0 ;;  # merge(T-xxx): from task done
+  Merge*|merge\(*) exit 0 ;;  # merge(T-xxx): from task done; merges of main bring upgrades in
 esac
 
 root="$(git rev-parse --show-toplevel)"
 staged="$(git diff --cached --name-only)"
+
+# Vendored skills (spec-kit, skills-lock.json) change only through .ai/bin/upgrade.
+vendored_re="$(cd "$root" && python3 -c 'import json; print("|".join(json.load(open("skills-lock.json"))["skills"]))' 2>/dev/null || true)"
+vendored="$(grep -E "^(\.claude/skills/(speckit-[^/]+|${vendored_re:-^$})/|\.specify/(scripts|templates|integrations)/)" <<<"$staged" || true)"
+if [ -n "$vendored" ] && ! grep -q '^chore(workflow): upgrade' <<<"$subject"; then
+  echo "⛔ commit-msg: правки в чужих skills (spec-kit или mattpocock/skills):" >&2
+  echo "$vendored" | sed 's/^/    /' >&2
+  echo "Их не редактируют: правила кладут в CLAUDE.md, обёртки /task-* или implementer.md." >&2
+  echo "Обновление версии — только через .ai/bin/upgrade и коммит 'chore(workflow): upgrade …'." >&2
+  exit 1
+fi
+
+case "$subject" in
+  test\(*|fixup!*|squash!*) exit 0 ;;
+esac
 fail=0
 
 run() { # dir, label, command...

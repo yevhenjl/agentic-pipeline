@@ -71,6 +71,8 @@
 
 ## Agent skills
 
+Skills `speckit-*` и skills из `skills-lock.json` (mattpocock/skills) — чужие: не редактируй их, даже по итогам ретро. Нужное поведение клади в этот файл, в обёртки `/task-*`, в `.claude/agents/implementer.md` или в `docs/agents/`. Обновляет их только человек через `.ai/bin/upgrade`; `commit-msg` не пропустит правки в них в другом коммите.
+
 ### Issue tracker
 
 Локальные markdown-файлы: задачи в `.ai/tasks/`, спеки в `specs/` (spec-kit). См. `docs/agents/issue-tracker.md`.
