@@ -29,3 +29,8 @@ CLAUDE.local.md
 # e2e (Playwright)
 e2e/test-results/
 e2e/playwright-report/
+
+# Next.js / TypeScript build output (src/)
+.next/
+*.tsbuildinfo
+next-env.d.ts

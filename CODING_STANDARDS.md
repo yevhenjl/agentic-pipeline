@@ -34,3 +34,4 @@ The Standards axis of `/code-review` checks the diff against this file and `.spe
 - Test names state the behaviour: `test_sell_more_than_position_is_rejected`.
 - Each business rule from the spec has at least one test; each rejection path has one.
 - Ties and boundaries are tested explicitly (equal PnL, exactly-at-target, empty book).
+- **[hard]** A request body the client builds for its own API is tested against the server's schema for that endpoint (the shared contract), including the case with every optional field left empty. A test that only mocks `fetch` and checks the client's own expectations does not count.

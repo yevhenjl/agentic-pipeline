@@ -1,0 +1,76 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  /* FR-045: a short value never breaks inside a word; only the note below wraps anywhere. */
+  overflow-wrap: normal;
+}
+
+td[data-label='Note'] {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Narrow windows (FR-045, D37): eight columns with whole values need about 800 px (QS19: 802 px at 700 px), so below
+ * 900 px each row becomes a card whose cells carry their own
+ * column name (data-label). The header row stays in the accessibility tree but is not drawn. A long note wraps anywhere
+ * instead of widening the page; short values stay whole.
+ */
+@media (max-width: 900px) {
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  tr {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #ccc;
+  }
+
+  td {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    padding: 0.125rem 0;
+  }
+
+  td:empty {
+    display: none;
+  }
+
+  td::before {
+    content: attr(data-label);
+    flex: 0 0 8rem;
+    font-weight: 600;
+  }
+}
