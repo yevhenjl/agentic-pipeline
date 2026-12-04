@@ -47,7 +47,7 @@ B4. **Tell the user** in at most three lines: which tickets are running, that th
 B5. **On every implementer completion:** show its report as is under the heading `### Ticket NN`, then run `.ai/bin/task land NN` and act on the result:
    - `LANDED NN` → go to B3 with the new `FRONTIER`.
    - `RESYNC NN` (the task branch moved) → send that implementer (SendMessage to its agent ID) the message: "The task branch moved. Run `cd <WORKTREE> && .ai/bin/task sync`, resolve conflicts if any, run verify, report." If it cannot be resumed, dispatch a fresh implementer with the B3 prompt plus "Resync only: the ticket is built; run `.ai/bin/task sync`, resolve conflicts, verify, report."
-   - `VERIFY_FAIL NN` or `NOT_COMMITTED NN` → send it back the same way with the failing output.
+   - `VERIFY_FAIL NN`, `SMOKE_FAIL NN` (the app from the ticket branch does not open cleanly) or `NOT_COMMITTED NN` → send it back the same way with the failing output.
    - `NOT_DONE NN` (blocking question, failed attempt) → do not resend. Tell the user the question, keep the other implementers going, and wait for the user's decision on this ticket.
 
 B6. When `land` prints `ALL_DONE`, tell the user: all tickets are on the task branch; next `/task-review`. If no implementer runs, nothing is on the frontier and tickets remain (blocked by a `NOT_DONE` ticket), say which ticket blocks the rest.
