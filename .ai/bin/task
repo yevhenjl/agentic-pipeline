@@ -269,6 +269,17 @@ prepare_worktree() { # зависимости, которых нет в git: б�
   done < <(units_at "$wt" list 2>/dev/null || true)
 }
 
+install_missing_node_deps() { # node_modules по lockfile там, где их нет: корень появился после task start
+  # (T-004: src/ создал тикет 01, зависимости стояли только в worktree тикетов, verify и e2e на review упали)
+  local dir tool lock
+  while IFS=$'\t' read -r dir tool lock; do
+    [ "$tool" != uv ] && [ -d "$ROOT/$dir" ] && [ ! -e "$ROOT/$dir/node_modules" ] || continue
+    if ( cd "$ROOT/$dir" && $(pm_install "$tool") >/dev/null 2>&1 ); then ok "$(pm_install "$tool" | cut -d' ' -f1-2) в $dir: не было node_modules"
+    else echo "⚠️ установка не прошла: (cd \"$dir\" && $(pm_install "$tool"))"
+    fi
+  done < <(units installs 2>/dev/null || true)
+}
+
 session_logs() { # каталоги и файлы транскриптов этой задачи; код 1, если ничего нет
   # Сессия, запущенная в worktree (claude в его папке), пишет в свой каталог проекта.
   # Сессия, перешедшая в worktree через /task-start (EnterWorktree), может остаться в каталоге
@@ -479,6 +490,7 @@ verify() {
   if ! out="$(python3 "$ROOT/.ai/bin/codeunits.py" --root "$ROOT" check)"; then
     echo "$out" | sed 's/^/  ❌ /'; echo "VERIFY: FAIL"; VERIFY_OK=0; return 0
   fi
+  install_missing_node_deps
   # fd 3: команды проверок читают stdin и не должны съесть список
   while IFS=$'\t' read -r dir kind ui state code <&3; do
     [ "$kind" != none ] || continue
@@ -625,6 +637,7 @@ cmd_serve() { # [--app NAME] start (default) | stop | status | stop-backend | st
   serve_load
   case "${1:-start}" in
     start)
+      install_missing_node_deps
       [ -z "$BACKEND_CMD" ] || proc_start backend "$BACKEND_DIR" "$BACKEND_CMD" "$BACKEND_READY_PATH"
       [ -z "$FRONTEND_CMD" ] || proc_start frontend "$FRONTEND_DIR" "$FRONTEND_CMD" "$FRONTEND_READY_PATH"
       serve_info ;;
