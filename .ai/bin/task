@@ -482,6 +482,10 @@ verify_node() { # dir — контракт: скрипты test, typecheck, lint
     else echo "  ❌ $s: в $dir/package.json нет скрипта \"$s\" (контракт verify: test, typecheck, lint)"; VERIFY_OK=0
     fi
   done
+  # форматирование: prettier --check; пока необязательно, у новых корней скрипт есть (implementer, правило 6)
+  if units has-script "$dir" format:check; then run_check "format:check" "$dir" env CI=1 "$pm" run format:check
+  else echo "  ⚠️ format:check: в $dir/package.json нет скрипта (prettier --check .) — форматирование не проверено"
+  fi
 }
 
 verify() {

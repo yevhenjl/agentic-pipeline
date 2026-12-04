@@ -72,7 +72,7 @@
 
 ## Стек
 
-Где живёт код и как его проверять, задаёт `.ai/code-units`: его читают verify, ворота UI, commit-msg и хуки. Код вне перечисленных корней verify считает ошибкой. Новый корень (другой каталог, monorepo, приложение в корне с `src/`) добавляет `/task-plan` (для T1 — grill) строкой в `.ai/code-units` и строкой о стеке здесь. Для `node` verify запускает скрипты `test`, `typecheck`, `lint` из `package.json` с `CI=1`, для `python` — pytest `-W error`, `ruff check`, `ruff format --check`.
+Где живёт код и как его проверять, задаёт `.ai/code-units`: его читают verify, ворота UI, commit-msg и хуки. Код вне перечисленных корней verify считает ошибкой. Новый корень (другой каталог, monorepo, приложение в корне с `src/`) добавляет `/task-plan` (для T1 — grill) строкой в `.ai/code-units` и строкой о стеке здесь. Для `node` verify запускает скрипты `test`, `typecheck`, `lint` и, если есть, `format:check` (prettier) из `package.json` с `CI=1`, для `python` — pytest `-W error`, `ruff check`, `ruff format --check`.
 
 - `backend/`: Python 3.12, FastAPI, Pydantic v2, pytest, uv, ruff.
 - `frontend/`: React 19, TypeScript 7 strict, Vite, Vitest + jsdom + Testing Library, oxlint с type-aware правилами (`.oxlintrc.json`, `--deny-warnings`). Каркас уже в репозитории. `typecheck` — `tsc -b`: `--noEmit` по solution-style tsconfig Vite ничего не проверяет.

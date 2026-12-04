@@ -6,7 +6,8 @@
 #
 # kind: python — pyproject.toml + uv: pytest -W error, ruff check, ruff format --check
 #       node   — в package.json обязательны скрипты test, typecheck, lint (verify гоняет их с CI=1,
-#                менеджер пакетов — по lockfile рядом или выше: npm, pnpm, yarn, bun)
+#                менеджер пакетов — по lockfile рядом или выше: npm, pnpm, yarn, bun); format:check
+#                (prettier --check .) verify гоняет, если он есть, у нового корня он обязателен
 #       none   — служебный код (скрипты сборки): не проверяется и не охраняется хуками
 # ui:   yes — по unit видно приложение: задача, которая его меняет, обязана иметь сценарии
 #       quickstart, e2e и браузерную проверку в /task-review
